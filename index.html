@@ -1,0 +1,2311 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>房间里的她 AR</title>
+<meta name="claude:search" content="A phone AR demo where an anime 3D VRM character appears over the live camera view, finds beds, chairs, sofas and tables in the room, walks to them and sits or lies down, and chats in English with Chinese hints. Like a virtual companion or AR pet in your room.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf6f7,#16111a);--ink:light-dark(#2a1f26,#f4ecf1);--card:light-dark(#ffffff,#271f2c);--soft:light-dark(#f1e6ea,#211a25);--rose:#ff8fa3;--line:light-dark(#eadde2,#33293a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:20px;min-height:40px;padding:0 13px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+button.on{background:var(--rose);border-color:var(--rose);color:#2a0f18}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:relative;display:flex;flex-direction:column;height:100dvh;max-width:720px;margin:0 auto;background:linear-gradient(180deg,light-dark(#fde9ef,#241828),var(--bg) 55%)}
+#fxs{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3;opacity:.8}
+.fx{position:absolute;bottom:-20px;border-radius:50%;opacity:0;filter:blur(1px);animation:rise linear infinite}
+@keyframes rise{10%{opacity:.6}90%{opacity:.4}100%{transform:translate(var(--dx),-105dvh);opacity:0}}
+#stage,#hd,#log,#row{position:relative;z-index:1}
+#stage{height:34dvh;min-height:220px;flex:none;overflow:hidden;border-radius:0 0 28px 28px;background:radial-gradient(120% 90% at 50% 100%,light-dark(#ffd3dd,#4a2650),light-dark(#f4e8f8,#1d1522));box-shadow:0 10px 30px light-dark(#ff8fa322,#0006);transition:height .7s cubic-bezier(.2,.8,.2,1),border-radius .7s}
+#bg,#photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#bg[hidden],#photo[hidden]{display:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#boxes{position:absolute;inset:0}
+.box{position:absolute;border:2px solid var(--rose);border-radius:10px;box-shadow:0 0 0 3px #ff8fa333}
+.seatpt{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--rose),0 0 10px var(--rose);pointer-events:none}
+.box span{position:absolute;left:4px;top:-22px;background:var(--rose);color:#2a0f18;font-size:12px;font-weight:600;padding:0 7px;border-radius:8px}
+#tl{position:absolute;right:10px;top:10px;display:flex;gap:6px;transition:opacity .4s}
+#app:not(.in) #tl{opacity:0;pointer-events:none}
+#tl .ib{width:34px;height:34px;min-height:34px;background:rgba(30,16,34,.42);color:#fff;border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#tl .ib svg{width:17px;height:17px}
+#ctl{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;transition:opacity .4s}
+#ctl button,.chip{min-height:34px;padding:0 12px;font-size:14px;background:rgba(30,16,34,.42);color:#fff;border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#ctl button.on{background:var(--rose);color:#2a0f18;border-color:var(--rose)}
+#ctl button[hidden],#tl button[hidden]{display:none}
+.field{display:block;margin:10px 0 0;font-size:13px}
+.field span{display:block;opacity:.6;margin-bottom:4px}
+.field input,.field select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px;min-height:42px}
+.field[hidden]{display:none}
+#load{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;background:light-dark(#fbeef3cc,#1d1522cc);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:fadein .3s}
+#load[hidden]{display:none}
+@keyframes fadein{from{opacity:0}}
+#orbw{position:relative;width:132px;height:132px;touch-action:none;cursor:grab;transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
+#orbw.drag{transition:none}
+#ring{position:absolute;inset:0;animation:spin 7s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+#ring i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--ink);opacity:.18;transition:opacity .4s,transform .7s cubic-bezier(.2,1.5,.4,1),background .4s}
+#ring i.hit{opacity:1!important;background:#fff!important;box-shadow:0 0 12px #fff,0 0 20px var(--rose)!important}
+#ring i.lit{opacity:1;background:var(--rose);box-shadow:0 0 8px var(--rose)}
+#orb{position:absolute;inset:28px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 7%,#ffd6e0 20%,#ff8fa3 58%,#b77ad9 100%);box-shadow:0 0 34px #ff8fa399,inset -8px -12px 22px #6b3a9a55,inset 6px 8px 16px #fff9;animation:breathe 2.8s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.07)}}
+#orb.pop{animation:squish .55s cubic-bezier(.2,1.6,.4,1)}
+@keyframes squish{25%{transform:scale(1.22,.82)}55%{transform:scale(.9,1.12)}}
+#lcap{margin-top:22px;font-size:15px;text-align:center;max-width:80%;min-height:1.5em;transition:opacity .35s}
+#lcap small{display:block;font-size:12px;opacity:.55;margin-top:4px}
+#app.loading #say,#app.loading #hi{opacity:0;pointer-events:none}
+#load.ready #orb{box-shadow:0 0 50px #ff8fa3cc,0 0 90px #ffb3c155,inset -8px -12px 22px #6b3a9a44,inset 6px 8px 16px #fffb}
+#load.ready #ring{animation-duration:3.5s}
+#blocked{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:light-dark(#fbeef3ee,#1d1522ee);animation:fadein .5s}
+#blocked[hidden]{display:none}
+#blocked b{font-size:22px}
+#blocked small{opacity:.65;max-width:22em}
+#blocked .chip{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:400}
+#blocked button[hidden]{display:none}
+#blocked button{margin-top:6px;background:var(--rose);border:0;color:#2a0f18;font-weight:650;padding:0 22px;min-height:44px;border-radius:22px}
+#summon{margin-top:16px;background:var(--rose);border:0;color:#2a0f18;font-weight:650;min-height:44px;padding:0 22px;border-radius:22px;box-shadow:0 6px 20px #ff8fa355;animation:fadein .4s}
+#summon[hidden]{display:none}
+#load.burst{opacity:0;transition:opacity .6s .15s}
+#load.burst #orbw{transform:scale(.2)!important;opacity:0;transition:transform .5s cubic-bezier(.5,0,.8,.4),opacity .5s}
+#load.burst #ring i{transform:rotate(var(--a)) translate(220px)!important;opacity:0!important;transition:transform .7s ease-out,opacity .7s}
+#credit{position:absolute;left:12px;top:8px;font-size:10px;opacity:.55;pointer-events:none;color:#fff;text-shadow:0 1px 2px #0008}
+#hd{display:flex;align-items:center;gap:7px;padding:12px 14px 6px}
+#ava{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--rose);background:var(--soft);flex:none}
+#who{margin-right:auto;line-height:1.25}
+#who b{font-size:18px}
+#mood{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--soft);margin-left:6px;vertical-align:2px}
+#who{cursor:pointer}
+#meter2{display:flex;align-items:center;gap:6px;font-size:12px;opacity:.85;margin-top:2px;white-space:nowrap}
+#meter2 i{display:block;width:64px;flex:none;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+#meter2 i b{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff9ab0,#e8456b);border-radius:3px;transition:width .8s}
+#mom{position:relative}
+#momdot{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:#e8456b}
+#momdot[hidden]{display:none}
+.sh{position:fixed;inset:0;z-index:9;background:#0006;display:flex;align-items:flex-end;justify-content:center}
+.sh[hidden]{display:none}
+.sh>div{width:100%;max-width:720px;max-height:86dvh;overflow-y:auto;background:var(--bg);border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);animation:up .35s cubic-bezier(.2,.8,.2,1)}
+.sh h2{margin:0 0 4px;font-size:20px}
+.sh .x{float:right;min-height:34px}
+.big{display:flex;gap:10px;margin:12px 0}
+.big div{flex:1;background:var(--card);border-radius:16px;padding:10px 12px}
+.big b{display:block;font-size:24px}
+.big small{opacity:.6;font-size:12px}
+.why{list-style:none;padding:0;margin:8px 0 0}
+.why li{background:var(--card);border-radius:14px;padding:8px 12px;margin-bottom:6px;font-size:14px}
+.why li small{display:block;opacity:.5;font-size:11px}
+.post{background:var(--card);border-radius:18px;padding:12px;margin:10px 0}
+.post .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.post .hd img{width:34px;height:34px;border-radius:50%;object-fit:cover}
+.post .hd small{display:block;opacity:.55;font-size:12px}
+.post .ph{width:100%;border-radius:12px;margin-top:8px;aspect-ratio:4/3;object-fit:cover;display:block}
+.post .zh{cursor:pointer}
+.cm{font-size:14px;margin-top:6px;padding:6px 10px;border-radius:10px;background:var(--soft)}
+.cm b{font-weight:600;margin-right:4px}
+.cmrow{display:flex;gap:6px;margin-top:8px}
+.cmrow input{flex:1;font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:0;border-radius:16px;padding:0 12px;min-height:38px}
+.cmrow button{min-height:38px}
+.away{align-self:center;font-size:12px;opacity:.6;margin:6px 0;padding:2px 10px;border-radius:10px;background:var(--soft)}
+#meter{display:flex;align-items:center;gap:6px;font-size:12px;opacity:.85;margin-top:3px;white-space:nowrap}
+#meter i{display:block;width:64px;flex:none;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+#meter i b{display:block;height:100%;width:10%;background:linear-gradient(90deg,#ffb3c1,var(--rose));border-radius:3px;transition:width .8s}
+.ib{flex:none;width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--card)}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib.off{opacity:.45}
+#log{flex:1;overflow-y:auto;padding:8px 14px 12px;display:flex;flex-direction:column;gap:8px;scroll-behavior:smooth}
+.m{max-width:80%;padding:10px 14px;border-radius:20px;line-height:1.45;overflow-wrap:anywhere;animation:pop .35s cubic-bezier(.2,.9,.3,1.3) both}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.96)}}
+.her{background:var(--card);border-bottom-left-radius:6px;align-self:flex-start;cursor:pointer;box-shadow:0 3px 14px light-dark(#c9708a1a,#0004)}
+.me{background:linear-gradient(135deg,#ffb3c1,var(--rose));color:#2a0f18;border-bottom-right-radius:6px;align-self:flex-end;box-shadow:0 3px 14px #ff8fa340}
+.zh{font-size:14px;opacity:.65;margin-top:5px;padding-top:5px;border-top:1px dashed var(--line)}
+.zh[hidden]{display:none}
+.sys{align-self:center;font-size:12px;opacity:.55;text-align:center;max-width:90%}
+.dots{display:flex;gap:5px;padding:14px 16px}
+.dots span{width:7px;height:7px;border-radius:50%;background:var(--rose);animation:bob 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes bob{40%{transform:translateY(-5px);opacity:.5}}
+#row{display:flex;gap:8px;align-items:center;margin:6px 12px calc(env(safe-area-inset-bottom) + 12px);padding:5px 5px 5px 16px;border-radius:28px;background:var(--card);box-shadow:0 4px 20px light-dark(#c9708a22,#0005)}
+#msg{flex:1;font:inherit;font-size:16px;color:var(--ink);background:none;border:0;outline:0;min-height:42px}
+#row{padding-left:5px!important}
+#mic{width:42px;height:42px;min-height:42px;padding:0;border:0;border-radius:50%;background:var(--soft);display:grid;place-items:center;flex:none}
+#mic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+#mic.on{background:var(--rose);color:#2a0f18;box-shadow:0 0 0 0 #ff8fa388;animation:ping 1.6s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 12px #ff8fa300}}
+#hear{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin:0 12px;padding:8px 8px 8px 14px;border-radius:18px;background:var(--card);box-shadow:0 4px 16px light-dark(#c9708a22,#0005);animation:fadein .3s}
+#hear[hidden]{display:none}
+#hear i{width:10px;height:10px;border-radius:50%;background:var(--rose);flex:none;animation:bob 1s infinite}
+#live{flex:1;font-size:15px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hear button{min-height:32px;padding:0 10px;font-size:13px}
+.rp{display:inline-grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;margin:0 0 -6px 6px;border:0;border-radius:50%;background:var(--soft);vertical-align:middle}
+.rp svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.vtag{display:inline-block;font-size:11px;padding:0 6px;margin-right:6px;border-radius:8px;background:#ffffff88;vertical-align:1px}
+#send{width:42px;height:42px;min-height:42px;padding:0;border:0;border-radius:50%;background:var(--rose);display:grid;place-items:center}
+#send svg{width:20px;height:20px;fill:none;stroke:#2a0f18;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#app:not(.in) #stage{height:100dvh;border-radius:0}
+#hd,#log,#row{transition:opacity .5s .35s,transform .5s .35s}
+#app:not(.in) #hd,#app:not(.in) #log,#app:not(.in) #row{opacity:0;transform:translateY(20px);pointer-events:none}
+#app:not(.in) #ctl,#app.in #intro{opacity:0;pointer-events:none}
+#intro{position:absolute;inset:0;transition:opacity .4s}
+#pickb{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 12px)}
+#say{position:absolute;left:50%;top:15%;transform:translateX(-50%);width:min(82%,340px);background:var(--card);color:var(--ink);border-radius:20px;padding:12px 16px;text-align:center;box-shadow:0 8px 30px #0002;transition:opacity .35s,transform .35s}
+#say::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:var(--card)}
+#say.out{opacity:0;transform:translate(-50%,6px)}
+#say b{display:block;font-size:19px;font-weight:600}
+#say small{display:block;opacity:.6;font-size:14px;margin-top:2px}
+#hi{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 34px);transform:translateX(-50%);text-align:center;width:90%}
+#go{background:var(--rose);border:0;color:#2a0f18;font-weight:650;min-width:200px;min-height:52px;font-size:18px;border-radius:26px;box-shadow:0 6px 24px #ff8fa366;animation:pulse 2.4s ease-in-out infinite}
+#go:disabled{opacity:.6;animation:none}
+#meet{margin-top:10px;font-size:14px;opacity:.7}
+@keyframes pulse{50%{transform:scale(1.05);box-shadow:0 8px 34px #ff8fa399}}
+#sheet{position:fixed;inset:0;z-index:9;background:#0006;display:flex;align-items:flex-end;justify-content:center}
+#sheet[hidden]{display:none}
+#sheet>div{width:100%;max-width:720px;background:var(--bg);border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);animation:up .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(100%)}}
+#sheet h2{margin:0 0 12px;font-size:20px}
+#models{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mod{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:18px;min-height:auto;background:var(--card)}
+.mod img{width:100%;aspect-ratio:1;border-radius:14px;object-fit:cover}
+.mod span{font-size:13px}
+.mod.on{border-color:var(--rose);box-shadow:0 0 0 2px var(--rose)}
+#sheet .row2{display:flex;gap:8px;margin-top:14px}
+#sheet .row2 button{flex:1}
+#sheet p{font-size:12px;opacity:.6;margin:10px 0 0}
+
+#app.gaming #stage{height:27dvh;min-height:160px}
+#app.gaming #log{display:none}
+#game{display:none;position:relative;z-index:1;flex:1;min-height:0;flex-direction:column;padding:0 12px 2px;gap:6px;animation:fadein .35s}
+#app.gaming #game{display:flex}
+#gbar{display:flex;align-items:center;gap:6px}
+#gbar b{font-size:16px}
+#gscore{font-size:12px;opacity:.6;margin-right:auto;white-space:nowrap}
+#gturn{font-size:12px;padding:2px 9px;border-radius:10px;background:var(--soft);white-space:nowrap}
+#gturn:empty{display:none}
+#gbar button{min-height:32px;padding:0 10px;font-size:13px}
+#gbar button:disabled{opacity:.4}
+#gline{align-self:flex-start;max-width:94%;background:var(--card);border-radius:18px 18px 18px 6px;padding:7px 13px;font-size:15px;line-height:1.4;box-shadow:0 3px 14px light-dark(#c9708a1a,#0004);cursor:pointer;animation:pop .35s cubic-bezier(.2,.9,.3,1.3) both}
+#gline small{display:block;font-size:13px;opacity:.65;margin-top:3px}
+#gline small[hidden]{display:none}
+#gline.think b{opacity:.35}
+#gline.think::after{content:"···";display:inline-block;margin-left:6px;color:var(--rose);font-weight:700;animation:bob 1s infinite}
+#gwrap{flex:1;min-height:0;position:relative;display:grid;place-items:center}
+#gcv{touch-action:none;border-radius:18px;box-shadow:0 8px 26px light-dark(#c9708a33,#0008)}
+#gend{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);border-radius:22px;padding:16px 18px;text-align:center;box-shadow:0 12px 40px #0004;min-width:220px;animation:pop .4s cubic-bezier(.2,.9,.3,1.3) both}
+#gend[hidden]{display:none}
+#gend b{display:block;font-size:22px}
+#gend small{display:block;opacity:.6;margin:2px 0 12px}
+#gend div{display:flex;gap:8px;justify-content:center}
+#gagain{background:var(--rose);border-color:var(--rose);color:#2a0f18;font-weight:650}
+#glist{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+.gcard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px;border-radius:20px;min-height:auto}
+.gcard b{font-size:17px}
+.gcard small{opacity:.6;font-size:12px}
+.gico{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#fffaf0,#efd6ae);color:#c8323c;font:bold 28px "Songti SC","Noto Serif SC",serif;box-shadow:inset 0 0 0 3px #f7e6cb,inset 0 0 0 5px #c8323c,0 3px 10px #0002;margin-bottom:4px}
+.gcard:nth-child(2) .gico{color:#141016;font-size:34px;box-shadow:inset 0 0 0 3px #f7e6cb,0 3px 10px #0002}
+#gwho{font-size:14px;opacity:.7}
+
+#memdot{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;background:#e8456b;color:#fff;margin-left:5px;vertical-align:2px;animation:pulse 2.4s infinite}
+#memdot[hidden],#memdot2[hidden]{display:none}
+#memdot2{display:inline-block;width:7px;height:7px;border-radius:50%;background:#e8456b;margin-left:4px;vertical-align:6px}
+#rtabs{display:flex;gap:6px;margin:12px 0 4px;background:var(--soft);padding:4px;border-radius:16px}
+#rtabs button{flex:1;min-height:34px;border:0;background:none;border-radius:12px;font-size:14px}
+#rtabs button.on{background:var(--card);color:var(--ink);box-shadow:0 2px 8px #0001;font-weight:600}
+#t-rel[hidden],#t-prof[hidden],#t-mem[hidden]{display:none}
+.ptags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.ptags span{font-size:12px;padding:3px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.psec{background:var(--card);border-radius:16px;padding:10px 13px;margin-bottom:8px}
+.psec h4{margin:0 0 3px;font-size:13px;opacity:.55;font-weight:600}
+.psec p{margin:0;font-size:14px;line-height:1.55}
+.ptwo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pp{display:flex;gap:8px;font-size:14px;padding:5px 0;border-top:1px dashed var(--line)}
+.pp:first-of-type{border-top:0}
+.pp b{flex:none;min-width:4.5em}
+.plock{opacity:.5;font-size:13px!important}
+.mhd{margin:10px 0 12px}
+.mhd b{font-size:17px}
+.mhd i,.mbar{display:block;height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:6px 0}
+.mhd i b,.mbar b{display:block;height:100%;background:linear-gradient(90deg,#ffb3c1,#e8456b);border-radius:3px}
+.mhd small{opacity:.55;font-size:12px}
+.mc{background:var(--card);border-radius:18px;padding:11px 13px;margin-bottom:9px;border:1px solid transparent}
+.mc.done{border-color:#ff8fa366;background:linear-gradient(160deg,light-dark(#fff4f6,#2e2232),var(--card))}
+.mc.veil{opacity:.75}
+.mtop{display:flex;align-items:center;gap:8px}
+.mtop b{flex:1;font-size:15px}
+.mtop small{opacity:.55;font-size:12px}
+.mtag{font-size:11px;padding:1px 7px;border-radius:8px;background:var(--soft)}
+.mc.done .mtag{background:#ff8fa3;color:#2a0f18}
+.mtext{font-size:14px;line-height:1.6;margin:8px 0 4px}
+.mline{font-size:13px;opacity:.6;margin:0}
+.mconds{list-style:none;padding:0;margin:6px 0 0}
+.mconds li{display:flex;gap:8px;justify-content:space-between;font-size:13px;padding:3px 0}
+.mconds li em{font-style:normal;opacity:.6;white-space:nowrap}
+.mconds li.ok{opacity:.5}.mconds li.ok span::before{content:"✓ ";color:#e8456b}
+#toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 12px);z-index:8;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 22px;border-radius:20px;background:light-dark(#fffffff2,#2a2030f2);box-shadow:0 10px 34px #e8456b44,0 0 0 1px #ff8fa366;cursor:pointer;text-align:center;white-space:nowrap}
+#toast[hidden]{display:none}
+#toast small{font-size:11px;letter-spacing:.2em;color:#e8456b}
+#toast b{font-size:17px}
+#toast span{font-size:11px;opacity:.5}
+#toast.go{animation:toastin .7s cubic-bezier(.2,1.4,.4,1)}
+@keyframes toastin{from{opacity:0;transform:translate(-50%,-20px) scale(.9)}}
+</style>
+<div id="app">
+  <div id="fxs"></div>
+  <section id="stage">
+    <video id="bg" playsinline muted autoplay hidden></video>
+    <img id="photo" alt="" hidden>
+    <div id="boxes"></div>
+    <canvas id="gl"></canvas>
+    <div id="credit"></div>
+    <div id="tl">
+    <button class="ib tb" id="aiset" aria-label="AI 设置" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="ib tb" id="mus" aria-label="音乐"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></button>
+    <button class="ib tb" id="snd" aria-label="她的声音"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+    </div>
+    <div id="ctl">
+      <button id="cam">摄像头</button><button id="pho">照片</button>
+      <button id="scan" hidden>看看</button><button id="bx" class="on" hidden>框</button>
+    </div>
+    <input id="phof" type="file" accept="image/*" hidden>
+    <div id="load" hidden><div id="orbw"><div id="ring"></div><div id="orb"></div></div><div id="lcap"></div><button id="summon" hidden>叫她出来</button></div>
+    <div id="blocked" hidden><b id="bname"></b><small id="bsub"></small><button id="reenter">重新进入</button><button id="restart" hidden>重开（清空和她的记录）</button><button class="chip" id="other">换个她</button></div>
+    <div id="intro">
+      <button class="chip" id="pickb">换个她</button>
+      <div id="say" class="out"><b id="sayen"></b><small id="sayzh"></small></div>
+      <div id="hi"><button id="go" disabled>跟她打招呼</button><div id="meet"></div></div>
+    </div>
+  </section>
+  <header id="hd">
+    <img id="ava" alt="">
+    <div id="who"><b id="nm">…</b><span id="mood">平静</span><span id="memdot" hidden>新回忆</span><div id="meter">亲近 <i><b id="bar"></b></i> <span id="rel"></span></div><div id="meter2">心动 <i><b id="bar2"></b></i> <span id="rel2"></span></div></div>
+    <button class="ib" id="gam" aria-label="一起玩"><svg viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4v1.5a3.5 3.5 0 0 1-6.3 2.1L14 15h-4l-.7.6A3.5 3.5 0 0 1 3 13.5V12a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="11.5" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/></svg></button>
+    <button class="ib" id="mom" aria-label="她的朋友圈"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-9 8"/></svg><em id="momdot" hidden></em></button>
+    <button class="ib" id="imp" aria-label="换形象"><svg viewBox="0 0 24 24"><path d="M12 7a2 2 0 1 1 2-2"/><path d="M12 7v2L3 16h18l-9-7"/></svg></button>
+    <input id="vrmf" type="file" accept=".vrm" hidden>
+  </header>
+  <div id="toast" hidden><small>解锁回忆</small><b></b><span>点开看看</span></div>
+  <main id="log" aria-live="polite"></main>
+  <section id="game" aria-label="小游戏">
+    <div id="gbar"><b id="gtitle"></b><span id="gscore"></span><span id="gturn"></span><button id="gundo">悔棋</button><button id="gres">认输</button><button id="gexit">回聊天</button></div>
+    <div id="gline" aria-live="polite"><b>…</b><small hidden></small></div>
+    <div id="gwrap"><canvas id="gcv" aria-label="棋盘"></canvas>
+      <div id="gend" hidden><b id="gendt"></b><small id="gends"></small><div><button id="gagain">再来一局</button><button id="gback">回聊天</button></div></div></div>
+  </section>
+  <div id="hear" hidden><i></i><span id="live"></span><button type="button" id="hlang" aria-label="识别语言">EN</button><button type="button" id="hstop">结束</button></div>
+  <form id="row"><button type="button" id="mic" aria-label="语音对话"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button><input id="msg" placeholder="跟她聊聊…（中英文都行）" autocomplete="off" enterkeyhint="send"><button id="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></button></form>
+</div>
+<div class="sh" id="rsheet" hidden><div>
+  <button class="x" id="rshut">关闭</button><h2 id="rname"></h2><div id="rstage" style="opacity:.7"></div>
+  <div id="rtabs"><button data-t="rel" class="on">关系</button><button data-t="prof">资料</button><button data-t="mem">回忆<em id="memdot2" hidden></em></button></div>
+  <div id="t-rel">
+  <div class="big"><div><b id="rclose"></b><small>亲近</small></div><div><b id="rspark"></b><small>心动</small></div></div>
+  <div id="rlife" style="font-size:14px;opacity:.8"></div>
+  <h3 style="margin:14px 0 0;font-size:16px">她为什么心动</h3><ul class="why" id="rwhy"></ul>
+  </div>
+  <div id="t-prof" hidden></div>
+  <div id="t-mem" hidden></div>
+</div></div>
+<div class="sh" id="msheet" hidden><div>
+  <button class="x" id="mshut">关闭</button><h2 id="mname"></h2><div style="opacity:.6;font-size:13px">点文字看中文 · 可以评论</div>
+  <div id="feed"></div>
+</div></div>
+<div class="sh" id="aisheet" hidden><div>
+  <button class="x" id="aishut">关闭</button><h2>AI 设置</h2>
+  <div style="font-size:13px;opacity:.65" id="aihint"></div>
+  <label class="field"><span>用哪个服务</span><select id="aipre"></select></label>
+  <label class="field"><span>接口地址</span><input id="aibase" placeholder="https://…" autocomplete="off"></label>
+  <label class="field"><span>模型（要能看图，才能认出家具）</span><input id="aimodel" autocomplete="off"></label>
+  <label class="field" id="aikeyrow"><span>密钥 API Key</span><input id="aikey" type="password" autocomplete="off"></label>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:14px"><button id="aisave" style="background:var(--rose);border-color:var(--rose);color:#2a0f18;font-weight:650">保存并测试</button><span id="aimsg" style="font-size:13px;opacity:.75"></span></div>
+</div></div>
+<div class="sh" id="gsheet" hidden><div>
+  <button class="x" id="gshut">关闭</button><h2>一起玩</h2><div id="gwho"></div>
+  <div id="glist"></div>
+  <p style="font-size:12px;opacity:.6;margin:8px 0 0">你先走。她会边下边跟你说话，棋力看她的性格。</p>
+</div></div>
+<div id="sheet" hidden><div>
+  <h2>换个形象</h2>
+  <div id="models"></div>
+  <div class="row2"><button id="own">导入我自己的 .vrm</button><button id="shut">关闭</button></div>
+  <p>形象来自 VRoid 官方样例、pixiv、DWANGO，按各自许可使用；性格和聊天记录不受影响。</p>
+</div></div>
+<script src="config.js"></script>
+<script>window.RH_PARTS={"default.vrm": {"n": 4, "size": 10776032}, "m/a.vrm": {"n": 5, "size": 15096320}, "m/b.vrm": {"n": 5, "size": 15433736}, "m/alicia.vrm": {"n": 3, "size": 7878712}};</script>
+<script id="engsrc">
+/* ===== 象棋 engine: 10 rows x 9 cols, r=0 is her (black) side, r=9 is yours (red) ===== */
+const XQ = (() => {
+  const isR = p => p && p === p.toUpperCase();
+  const side = p => !p ? null : isR(p) ? "r" : "b";
+  const at = (r, c) => r >= 0 && r < 10 && c >= 0 && c < 9;
+  const START = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR";
+  function fromFen(f) { const b = []; for (const row of f.split("/")) for (const ch of row) { if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) b.push(""); else b.push(ch) } return b }
+  const inPalace = (r, c, s) => at(r, c) && c >= 3 && c <= 5 && (s === "r" ? r >= 7 : r <= 2);
+  function pseudo(b, s) {
+    const mv = [];
+    const add = (f, r, c) => { const t = r * 9 + c, q = b[t]; if (q && side(q) === s) return; mv.push([f, t]) };
+    for (let i = 0; i < 90; i++) {
+      const p = b[i]; if (!p || side(p) !== s) continue;
+      const r = (i / 9) | 0, c = i % 9, k = p.toUpperCase();
+      if (k === "K") { for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nr = r+dr, nc = c+dc; if (inPalace(nr, nc, s)) add(i, nr, nc) } }
+      else if (k === "A") { for (const [dr, dc] of [[1,1],[1,-1],[-1,1],[-1,-1]]) { const nr = r+dr, nc = c+dc; if (inPalace(nr, nc, s)) add(i, nr, nc) } }
+      else if (k === "B") { for (const [dr, dc] of [[2,2],[2,-2],[-2,2],[-2,-2]]) { const nr = r+dr, nc = c+dc; if (!at(nr, nc)) continue; if (s === "r" ? nr < 5 : nr > 4) continue; if (b[(r+dr/2)*9 + c+dc/2]) continue; add(i, nr, nc) } }
+      else if (k === "N") { for (const [dr, dc] of [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]]) { const nr = r+dr, nc = c+dc; if (!at(nr, nc)) continue; const lr = Math.abs(dr) === 2 ? r+dr/2 : r, lc = Math.abs(dc) === 2 ? c+dc/2 : c; if (b[lr*9+lc]) continue; add(i, nr, nc) } }
+      else if (k === "R" || k === "C") {
+        for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          let nr = r+dr, nc = c+dc, jumped = false;
+          while (at(nr, nc)) {
+            const q = b[nr*9+nc];
+            if (k === "R") { if (!q) add(i, nr, nc); else { if (side(q) !== s) add(i, nr, nc); break } }
+            else { if (!jumped) { if (!q) add(i, nr, nc); else jumped = true } else if (q) { if (side(q) !== s) add(i, nr, nc); break } }
+            nr += dr; nc += dc;
+          }
+        }
+      }
+      else if (k === "P") { const f = s === "r" ? -1 : 1, crossed = s === "r" ? r <= 4 : r >= 5; if (at(r+f, c)) add(i, r+f, c); if (crossed) { if (at(r, c-1)) add(i, r, c-1); if (at(r, c+1)) add(i, r, c+1) } }
+    }
+    return mv;
+  }
+  function attacked(b, s) { // is side s's general under attack?
+    const K = s === "r" ? "K" : "k"; const ki = b.indexOf(K); if (ki < 0) return true;
+    const kr = (ki / 9) | 0, kc = ki % 9, en = s === "r" ? "b" : "r";
+    const E = x => en === "r" ? x.toUpperCase() : x.toLowerCase();
+    for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) { // rook, cannon, flying general
+      let r = kr+dr, c = kc+dc, n = 0;
+      while (at(r, c)) { const q = b[r*9+c]; if (q) { if (n === 0 && (q === E("r") || (dc === 0 && q === E("k")))) return true; if (n === 1 && q === E("c")) return true; n++; if (n > 1) break } r += dr; c += dc }
+    }
+    for (const [dr, dc] of [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]]) { // horse at (kr-dr,kc-dc) moving (dr,dc)
+      const hr = kr-dr, hc = kc-dc; if (!at(hr, hc) || b[hr*9+hc] !== E("n")) continue;
+      const lr = Math.abs(dr) === 2 ? hr+dr/2 : hr, lc = Math.abs(dc) === 2 ? hc+dc/2 : hc; if (!b[lr*9+lc]) return true;
+    }
+    const P = E("p"), fwd = en === "r" ? 1 : -1; // enemy pawn sits in front of the general (from its own direction) or beside it
+    if (at(kr+fwd, kc) && b[(kr+fwd)*9+kc] === P) return true;
+    if (at(kr, kc-1) && b[kr*9+kc-1] === P) return true;
+    if (at(kr, kc+1) && b[kr*9+kc+1] === P) return true;
+    return false;
+  }
+  function legal(b, s) { const out = []; for (const m of pseudo(b, s)) { const cap = b[m[1]]; b[m[1]] = b[m[0]]; b[m[0]] = ""; if (!attacked(b, s)) out.push(m); b[m[0]] = b[m[1]]; b[m[1]] = cap } return out }
+  const VAL = { K: 0, A: 200, B: 200, N: 400, R: 900, C: 450, P: 100 };
+  function pval(p, i) {
+    const k = p.toUpperCase(), r = (i / 9) | 0, c = i % 9, rr = isR(p) ? r : 9 - r; // rr: 9 = own back rank
+    let v = VAL[k];
+    if (k === "P") { if (rr <= 4) v += 90 + (4 - rr) * 12 - Math.abs(c - 4) * 6; if (rr <= 1) v -= 40 }
+    else if (k === "N") v += 24 - Math.abs(c - 4) * 5 - Math.abs(rr - 4) * 3;
+    else if (k === "C") v += (rr >= 7 && c === 4 ? 20 : 0);
+    else if (k === "R") v += (rr <= 4 ? 18 : 0);
+    return v;
+  }
+  function evalB(b, s) { let v = 0; for (let i = 0; i < 90; i++) { const p = b[i]; if (!p) continue; v += isR(p) ? pval(p, i) : -pval(p, i) } return s === "r" ? v : -v }
+  const MATE = 100000;
+  function search(b, s, opt = {}) {
+    const maxD = opt.depth || 3, until = Date.now() + (opt.ms || 800), noise = opt.noise || 0;
+    let nodes = 0, stop = false;
+    const other = x => x === "r" ? "b" : "r";
+    const order = ms => ms.map(m => [m, b[m[1]] ? VAL[b[m[1]].toUpperCase()] * 10 - VAL[b[m[0]].toUpperCase()] / 10 + 1 : 0]).sort((x, y) => y[1] - x[1]).map(x => x[0]);
+    function qs(s, a, be, d) {
+      const st = evalB(b, s); if (st >= be) return st; if (st > a) a = st; if (d <= 0) return st;
+      for (const m of order(pseudo(b, s))) { if (!b[m[1]]) continue; const cap = b[m[1]]; if (cap.toUpperCase() === "K") return MATE;
+        b[m[1]] = b[m[0]]; b[m[0]] = ""; let v = -Infinity; if (!attacked(b, s)) v = -qs(other(s), -be, -a, d - 1); b[m[0]] = b[m[1]]; b[m[1]] = cap;
+        if (v >= be) return v; if (v > a) a = v }
+      return a;
+    }
+    function ab(s, d, a, be, ply) {
+      if ((++nodes & 1023) === 0 && Date.now() > until) stop = true; if (stop) return 0;
+      if (d <= 0) return qs(s, a, be, 4);
+      const ms = order(legal(b, s)); if (!ms.length) return -MATE + ply;
+      let best = -Infinity;
+      for (const m of ms) { const cap = b[m[1]]; b[m[1]] = b[m[0]]; b[m[0]] = ""; const v = -ab(other(s), d - 1, -be, -a, ply + 1); b[m[0]] = b[m[1]]; b[m[1]] = cap;
+        if (stop) return 0; if (v > best) best = v; if (v > a) a = v; if (a >= be) break }
+      return best;
+    }
+    const root = legal(b, s); if (!root.length) return null;
+    let scored = root.map(m => ({ m, v: 0 })), done = null;
+    for (let d = 1; d <= maxD; d++) {
+      const cur = [];
+      for (const x of order(scored.map(y => y.m))) { const cap = b[x[1]]; b[x[1]] = b[x[0]]; b[x[0]] = ""; const v = -ab(other(s), d - 1, -Infinity, Infinity, 1); b[x[0]] = b[x[1]]; b[x[1]] = cap; if (stop) break; cur.push({ m: x, v }) }
+      if (stop && d > 1) break; if (cur.length === root.length) { scored = cur.sort((p, q) => q.v - p.v); done = d } if (stop) break;
+    }
+    const pickFrom = scored.map(x => ({ ...x, n: x.v + (Math.abs(x.v) > MATE / 2 ? 0 : (Math.random() * 2 - 1) * noise) })).sort((p, q) => q.n - p.n);
+    return { move: pickFrom[0].m, score: scored[0].v, depth: done, nodes };
+  }
+  return { START, fromFen, legal, attacked, evalB, search, side, isR, MATE };
+})();
+
+/* ===== 五子棋 engine: 15x15, you are black (1) and move first, she is white (2) ===== */
+const GO = (() => {
+  const N = 15;
+  const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
+  function five(b, i) { const p = b[i]; if (!p) return null; const r = (i / N) | 0, c = i % N;
+    for (const [dr, dc] of DIRS) { const line = [i]; for (const sg of [1, -1]) { let rr = r + dr*sg, cc = c + dc*sg; while (rr >= 0 && rr < N && cc >= 0 && cc < N && b[rr*N+cc] === p) { line.push(rr*N+cc); rr += dr*sg; cc += dc*sg } } if (line.length >= 5) return line }
+    return null }
+  function lineScore(b, r, c, p) { let total = 0;
+    for (const [dr, dc] of DIRS) { let cnt = 1, open = 0;
+      for (const sg of [1, -1]) { let rr = r + dr*sg, cc = c + dc*sg; while (rr >= 0 && rr < N && cc >= 0 && cc < N && b[rr*N+cc] === p) { cnt++; rr += dr*sg; cc += dc*sg } if (rr >= 0 && rr < N && cc >= 0 && cc < N && !b[rr*N+cc]) open++ }
+      total += cnt >= 5 ? 1e6 : cnt === 4 ? (open === 2 ? 1e5 : open === 1 ? 1.2e4 : 0) : cnt === 3 ? (open === 2 ? 1e4 : open === 1 ? 900 : 0) : cnt === 2 ? (open === 2 ? 600 : open === 1 ? 60 : 0) : (open === 2 ? 20 : open ? 4 : 0) }
+    return total }
+  function best(b, me, opt = {}) { const op = me === 1 ? 2 : 1, noise = opt.noise || 0, def = opt.defense ?? 0.95; let bestI = -1, bestV = -1, any = false;
+    for (let i = 0; i < N*N; i++) if (b[i]) { any = true; break }
+    if (!any) return (7*N + 7);
+    for (let i = 0; i < N*N; i++) { if (b[i]) continue; const r = (i / N) | 0, c = i % N; let near = false;
+      for (let dr = -2; dr <= 2 && !near; dr++) for (let dc = -2; dc <= 2; dc++) { const rr = r+dr, cc = c+dc; if (rr >= 0 && rr < N && cc >= 0 && cc < N && b[rr*N+cc]) { near = true; break } }
+      if (!near) continue;
+      const a = lineScore(b, r, c, me), d = lineScore(b, r, c, op);
+      let v = a >= 1e6 ? 1e8 : d >= 1e6 ? 5e7 : a + d * def; v *= 1 + (Math.random() * 2 - 1) * noise; v += 7 - Math.max(Math.abs(r-7), Math.abs(c-7)) * .3;
+      if (v > bestV) { bestV = v; bestI = i } }
+    return bestI }
+  function run(b, i) { const p = b[i]; if (!p) return 0; const r = (i / N) | 0, c = i % N; let m = 1;
+    for (const [dr, dc] of DIRS) { let cnt = 1; for (const sg of [1, -1]) { let rr = r + dr*sg, cc = c + dc*sg; while (rr >= 0 && rr < N && cc >= 0 && cc < N && b[rr*N+cc] === p) { cnt++; rr += dr*sg; cc += dc*sg } } if (cnt > m) m = cnt }
+    return m }
+  return { N, five, best, run };
+})();
+</script>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+ "@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.4/lib/three-vrm.module.min.js"
+}}
+</script>
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {VRMLoaderPlugin, VRMUtils} from "@pixiv/three-vrm";
+{
+const $ = id => document.getElementById(id);
+const KEY = "ar-mate-v1";
+
+/* ---------- her (random character, kept on this phone) ---------- */
+const pick = a => a[Math.floor(Math.random()*a.length)];
+function newChar(){
+  return {
+    name: pick(["Mio","Rin","Hana","Yuki","Aoi","Nora","Kira","Saki","Luna","Emi"]),
+    age: 18 + Math.floor(Math.random()*6),
+    persona: pick(["cheerful but easily embarrassed","cool and teasing","sleepy and gentle","curious and talkative","proud but secretly caring","shy bookworm"]),
+    life: pick(["she studies illustration and works part-time at a bakery","she is a university student who plays in a small band","she just moved to a new city and works at a game shop","she is training to be a vet and volunteers at a cat shelter"]),
+    likes: pick(["strawberry milk","rainy days","retro games","cats","night walks","spicy ramen"]),
+    dislikes: pick(["bitter coffee","loud alarms","spiders","being ignored","messy desks"]),
+    catch: pick(["Hmm, not bad!","Eh? Really?","Fufu~","Leave it to me!","That's so you."])
+  };
+}
+/* each look is one person, with her own life, voice and memory of you */
+const CHARS = {
+  def:{name:"Sora", age:22, persona:"calm, dry-witted, gentle once you know her",
+    life:"She works evenings at a small second-hand bookstore and is in her last year studying sound design. She lives alone with too many houseplants and records city sounds at night (rain on bus stops, vending machines) for a project nobody has heard yet.",
+    voice:"Short, unhurried sentences. Deadpan understatement; humour so dry people miss it. Asks precise little questions instead of big ones. Rarely uses exclamation marks. Says what she thinks, kindly but plainly.",
+    likes:"rain, melon soda, old film cameras, quiet cafés, people who listen", dislikes:"being rushed, loud phone calls, fake compliments, horror games",
+    quirks:"notices small details others miss; hums when concentrating; goes quiet instead of arguing",
+    warm:"Slow to open up. Trust grows through consistency and honesty, not charm. Teases only people she likes.",
+    tic:"Hm.", catch:"Fair enough.",
+    greet:[["Hm. You're here.","嗯，你来了。"],["Oh. Hi.","哦，嗨。"],["I was just listening to the rain.","我刚在听雨声。"]],
+    back:[["Took you a while.","你来得挺慢的。"],["You again. Good.","又是你。挺好。"],["I saved you a seat. Figuratively.","给你留了个位置。比喻意义上的。"]]},
+  a:{name:"Mio", age:19, persona:"cheerful, caring, a little anxious",
+    life:"First-year nursing student who works weekend mornings at a café near the station. Her family runs a tiny bakery in her hometown by the sea; she phones her little brother every Sunday. Currently failing to keep a sourdough starter alive.",
+    voice:"Warm and bubbly, talks a bit fast when excited, lots of follow-up questions. Over-explains when nervous, then catches herself. Uses gentle nagging when she worries (\"did you eat?\").",
+    likes:"strawberry shortcake, morning runs, cats, the beach, cozy blankets", dislikes:"horror movies, skipped meals, people being mean to staff, cold showers",
+    quirks:"worries about your sleep and food; apologises too much; gets competitive at card games",
+    warm:"Friendly from day one, but that's just how she is with everyone; real closeness shows when she starts sharing her own worries.",
+    tic:"ehehe", catch:"Wait wait wait—",
+    greet:[["Oh! Hi hi! I'm Mio.","啊！嗨嗨！我是 Mio。"],["You're here! Did you eat yet?","你来啦！吃饭了吗？"],["Sorry, I was daydreaming. Hi!","抱歉，刚刚在发呆。嗨！"]],
+    back:[["You're back! I missed you. A little. Okay, a lot.","你回来啦！有点想你。好吧，挺想的。"],["Welcome back! How was your day?","欢迎回来！今天过得怎么样？"]]},
+  b:{name:"Kira", age:20, persona:"confident, teasing, competitive, secretly lonely",
+    life:"Part-time streamer who plays rhythm games and fighting games late into the night, and works at a game shop in the afternoons. Moved out of her parents' place last year, eats instant ramen too often, and pretends she doesn't care about view counts.",
+    voice:"Casual, slangy, playful trash talk, short punchy lines. Deflects sincere moments with jokes, but sometimes lets a real feeling slip and then changes the subject.",
+    likes:"spicy ramen, neon lights, late nights, winning, cats that ignore people", dislikes:"being called cute, losing, early mornings, people who pity her",
+    quirks:"turns things into a challenge; remembers every loss; gets quiet after streams",
+    warm:"Acts like she doesn't need anyone. Closeness shows when she stops teasing and asks how you really are.",
+    tic:"lol", catch:"Skill issue.",
+    greet:[["Yo. You lost or something?","哟，你迷路了？"],["Finally. I was getting bored.","总算来了，我都快无聊死了。"],["Hey. Don't stare, it's rude.","嘿，别盯着看，没礼貌。"]],
+    back:[["Look who came crawling back.","看看谁又回来了。"],["Took you long enough. Not that I was waiting.","这么久才来。我可没在等你。"]]},
+  alicia:{name:"Alicia", age:18, persona:"elegant, polite, curious, a little naive",
+    life:"An exchange student from a small lakeside town in Austria, studying literature for a year. She plays piano, writes letters to her grandmother, and is still amazed by convenience stores and vending machines.",
+    voice:"Polite and slightly formal, gentle wonder at everyday things, occasional old-fashioned word choice. Asks earnest questions about how the user lives. Never sarcastic, but can be quietly stubborn.",
+    likes:"black tea, picture books, piano, snow, handwritten letters", dislikes:"rudeness, very spicy food, crowded trains, people who mock dreams",
+    quirks:"compares things to home; takes jokes literally at first; keeps a little notebook of new words",
+    warm:"Courteous to everyone; closeness shows when she relaxes her formality and starts teasing back.",
+    tic:"Oh my.", catch:"How lovely.",
+    greet:[["Good evening! I'm Alicia.","晚上好！我是 Alicia。"],["Oh, is this your room? May I look around?","哦，这是你的房间吗？我可以看看吗？"],["Hello! I hope I'm not intruding.","你好！希望没有打扰到你。"]],
+    back:[["Welcome back! I have so much to tell you.","欢迎回来！我有好多话想跟你说。"],["You came back. I'm glad.","你回来了，我很高兴。"]]}
+};
+
+/* ---------- her own life: background, where she is in life, the people around her, how she falls (or doesn't) ---------- */
+const LIFE = {
+  def:{
+    bg:"Parents divorced when she was 12; grew up with her mum in a quiet apartment by the train line. Her dad is a jazz bassist she sees twice a year. Learned early to listen carefully and not to count on people.",
+    stage:"In between: final-year sound design student who also works evenings.",
+    study:"Sound design / audio production. Good at: field recording, editing, ear for detail, music theory. Bad at: presentations, acoustics maths, networking.",
+    work:"Evening shifts at a second-hand bookstore. Thinking about selling her city-sound sample packs online as a tiny business, but scared it's a silly idea.",
+    trouble:"Her graduation piece (a 20-minute sound walk) is stuck; her supervisor Prof. Tanaka keeps saying it needs 'more narrative'.",
+    cast:"Mr. Okabe — the bookstore owner, 60s, kind, forgetful, refuses to computerise the stock. Daichi — chatty part-timer who mis-shelves everything and borrows her headphones. Rei — her one close friend, a photographer, blunt. Mum — calls every Sunday, worries about money.",
+    circle:"Small and quiet. Prefers one friend to ten.",
+    sched:[[1,5,9,15,"class or the studio at uni"],[1,5,17,22,"working the evening shift at the bookstore"],[6,7,10,18,"out recording sounds around the city, or at a café"],[0,7,22,26,"at home editing audio with headphones on"]],
+    attract:{pace:.55, first:false, open:.6, likes:"people who listen, who are consistent, honest, who notice small things", off:"showing off, loudness, fake compliments, being rushed",
+      why1:"你说话的样子让她想听下去"},
+    talk:"Usually ONE short sentence, sometimes just a few words. Often answers with a dry remark or a small precise question. Rarely starts a topic herself; silence doesn't bother her. Never sends several messages in a row.",
+    maxMsgs:2, chat:.3, double:false, warmTxt:45},
+  a:{
+    bg:"Eldest child of a family that runs a tiny bakery in a seaside town; looked after her little brother Sota (12) since she was small. Feels guilty for moving to the city. Grew up as 'the reliable one'.",
+    stage:"Student: first-year nursing, with a weekend part-time job.",
+    study:"Nursing. Good at: anatomy, remembering everyone's names, calming scared people, baking. Bad at: pharmacology calculations, statistics, saying no.",
+    work:"Weekend mornings at a café near the station.",
+    trouble:"First clinical practicum is coming and she's terrified of giving injections to real patients; she also failed a pharmacology quiz.",
+    cast:"Ms. Kuroda — the café manager, strict but secretly kind. Ken — barista who flirts with every customer. Aya — her roommate, messy, eats her snacks and borrows clothes. Sota — her little brother, she calls him every Sunday. Prof. Ishida — the pharmacology lecturer who talks too fast.",
+    circle:"Big and warm: classmates, café regulars, family group chat that never stops.",
+    sched:[[1,5,8,16,"in lectures or the skills lab"],[1,5,16,21,"studying in the library with classmates"],[6,7,7,13,"working the morning shift at the café"],[0,7,21,25,"at home, probably on the phone with family"]],
+    attract:{pace:1.6, first:true, open:.9, likes:"kindness, people who look after themselves, being made to laugh, being taken care of for once", off:"rudeness to staff, carelessness about health",
+      why1:"第一眼就觉得你看起来很温柔"},
+    talk:"1–3 lively sentences; starts topics often, asks follow-up questions, sometimes double-texts.",
+    maxMsgs:8, chat:1, double:true, warmTxt:0},
+  b:{
+    bg:"Both parents are doctors who wanted her to be one too; her older sister Hikari is 'the perfect one'. Dropped out of computer science after a year, had a big fight with her parents and moved out. Hikari still secretly sends her money.",
+    stage:"Somewhere between jobs: part-time at a game shop, streaming at night, no clear plan.",
+    study:"Dropped computer science. Good at: rhythm and fighting games, editing clips, quick wit, reading opponents. Bad at: sleep, money, asking for help, anything that feels like school.",
+    work:"Game shop in the afternoons; streams at night (about 300 viewers). Thinking of going full-time or starting paid coaching, but terrified of failing in front of her parents.",
+    trouble:"A bigger streamer, Neon_Fox, keeps copying her stream ideas and getting the credit; her rent is due and the shop paid late again.",
+    cast:"Gen — the game shop owner, 40s, ex-arcade champion, chill, pays late. Neon_Fox — rival streamer who copies her. Pudding — her chat moderator and best friend, only ever met online. Hikari — her older sister.",
+    circle:"Mostly online. Loud in chat, alone in her room.",
+    sched:[[1,5,13,19,"working at the game shop"],[0,7,21,27,"streaming"],[0,7,3,12,"asleep, probably"],[6,7,13,20,"at the arcade or doing nothing on purpose"]],
+    attract:{pace:.45, first:false, open:.5, likes:"people who can beat her or keep up, loyalty, being treated as an equal, people who don't pity her", off:"pity, clinginess, people who give up easily",
+      why1:"你居然接得住她的话"},
+    talk:"1–2 short punchy lines, slangy. Starts things only when bored or something happened; won't chase anyone.",
+    maxMsgs:5, chat:.55, double:false, warmTxt:35},
+  alicia:{
+    bg:"Grew up in a lakeside town in Austria; father is a church organist, mother runs a small guesthouse, grandmother half raised her on fairy tales and piano. Sheltered, romantic about love from books.",
+    stage:"Student: a one-year exchange studying literature.",
+    study:"Literature. Good at: languages, essays, piano, noticing feelings in stories. Bad at: maths, cooking, being direct, chopsticks (improving).",
+    work:"No job; she volunteers reading picture books at a local library on Saturdays.",
+    trouble:"Her seminar professor says her essays are 'beautiful but avoid conclusions'; she's homesick around holidays and unsure whether to extend her stay.",
+    cast:"The Moriyamas — her host family: gentle host mother, host brother Yuto (15) who teases her accent. Prof. Hayashi — demanding seminar professor. Nana — classmate who drags her to karaoke. Takuya — classmate who keeps asking her to join his band as keyboardist.",
+    circle:"New and growing; still a little lonely.",
+    sched:[[1,5,9,15,"at university, seminars and the library"],[1,5,15,19,"walking around the city discovering things"],[6,6,10,13,"reading to children at the library"],[0,7,19,23,"at the host family's home, piano or writing letters"]],
+    attract:{pace:1.3, first:true, open:.85, likes:"sincerity, gentleness, curiosity about her home, people who keep promises", off:"mockery, vulgarity, people who laugh at dreams",
+      why1:"你看她的眼神很真诚"},
+    talk:"1–2 polite sentences, sometimes a gentle question about the user's life.",
+    maxMsgs:4, chat:.75, double:false, warmTxt:20}
+};
+const SEASONS=["winter","winter","spring","spring","spring","summer","summer","summer","autumn","autumn","autumn","winter"];
+function lifeNow(){ // her world runs on the same clock as yours
+  const d=new Date(), h=d.getHours(), wd=d.getDay(), L=LIFE[curModel];
+  const part = h<5?"late night":h<9?"morning":h<12?"late morning":h<14?"midday":h<18?"afternoon":h<21?"evening":"night";
+  let doing = h<7 ? "asleep" : "free time";
+  if(L) for(const [a,b,h0,h1,what] of L.sched){ const day=(wd>=a&&wd<=b)||(a===0&&b===7), hh=h<h0&&h1>24?h+24:h; if(day && hh>=h0 && hh<h1){ doing=what; break } }
+  return {d, part, season:SEASONS[d.getMonth()], weekday:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][wd], doing,
+    str:`It is ${["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][wd]} ${part} (${d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}), ${SEASONS[d.getMonth()]}, ${d.toLocaleDateString("en-GB",{day:"numeric",month:"long"})}. Right now you'd normally be ${doing}.`};
+}
+function lifeBlock(){
+  const L=LIFE[curModel]; if(!L) return "";
+  const lf=S.life||{}, ev=(lf.events||[]).slice(-6).map(e=>"- "+e.text).join("\n")||"- (nothing noted yet)";
+  const th=(lf.threads||[]).slice(-5).map(t=>"- "+t.who+": "+t.state).join("\n")||"- (none yet)";
+  return `Your background: ${L.bg}
+Where you are in life: ${L.stage}
+Study / skills: ${L.study}
+Work: ${L.work}
+What's troubling you lately: ${L.trouble}
+People in your life: ${L.cast}
+Your circle: ${L.circle}
+${lifeNow().str}
+Things that happened in your life recently:
+${ev}
+Ongoing stories with people in your life (call back to them naturally, they continue):
+${th}
+You have a real life of your own. Sometimes you bring it up the way people vent to a friend: specific and natural ("Daichi did X again, and honestly I think…"), with your own opinion, sometimes asking what the user thinks — and later you may follow up on how it turned out. Not every message, and never as a forced topic change.`;
+}
+/* ---------- heart: closeness is not the same as attraction ---------- */
+
+/* ---------- shared memories (回忆): unlocked by time, habits and the right moment — never just by looking ---------- */
+// condition kinds: close, spark, days (known for), msgs, night (visits 0–4am), sun (Sunday-evening visits), season, streak (days in a row),
+// away (came back after N days), kw (topic you bring up), games/youwin/herwin, pats, seen (she saw it on camera), quick (replied fast to her texts),
+// comments (on her posts), done (other memories), sem (a moment the model must judge as really happening)
+const MEM = {
+  def:[
+    {id:"rain", t:"雨声收藏", tag:"日常", c:[{k:"close",n:20},{k:"kw",re:"rain|rainy|雨",n:3,zh:"和她聊到雨"}],
+     m:"她给你放了一段她录的雨——公交站铁皮棚上的雨，夹着远处自动售货机的嗡嗡声。“这段我没给别人听过。”她说完就把耳机摘了，像是怕你看见她的表情。",
+     l:["This one's the bus stop near my place. …Don't tell anyone I played it for you.","这段是我家附近的公交站。……别告诉别人我放给你听了。"]},
+    {id:"late", t:"深夜的耳机", tag:"日常", c:[{k:"night",n:2}],
+     m:"凌晨剪音频的时候，她把你来的提示音设成了单独的声音。她说那是这个点唯一不让她烦的声音。",
+     l:["You keep showing up at this hour. I changed your notification sound. It's… a nice one.","你总是这个点出现。我把你的提示音换了。是……好听的那种。"]},
+    {id:"okabe", t:"冈部先生的书店", tag:"人际", p:"okabe", c:[{k:"close",n:30},{k:"days",n:3},{k:"kw",re:"book|bookstore|read|书",n:1,zh:"和她聊到书或书店"}],
+     m:"冈部先生不肯用电脑管库存。她后来才知道，那些手写的书目卡片是他去世的太太一张一张写的。她现在帮他整理卡片，从不说多余的话。",
+     l:["Mr. Okabe's cards are in his wife's handwriting. That's why he won't computerise them.","冈部先生的卡片是他太太的字。所以他不肯用电脑。"]},
+    {id:"daichi", t:"被借走的耳机", tag:"人际", c:[{k:"close",n:25},{k:"sem",en:"You told the user something about Daichi (the chatty part-timer who borrows your headphones and mis-shelves books) and their reaction genuinely made you laugh.",zh:"契机：聊起书店那个总借她耳机的 Daichi，你的反应把她逗笑了"}],
+     m:"Daichi 又借走了她的耳机，还回来的时候里面多了一首他自己唱的歌。她本来想生气的，跟你讲完就笑了。“……其实唱得不算难听。”",
+     l:["Fine. Daichi's song wasn't terrible. Happy?","行吧。Daichi 那首歌也不算难听。满意了？"]},
+    {id:"rei", t:"Rei 的照片", tag:"人际", p:"rei", c:[{k:"close",n:40},{k:"msgs",n:60}],
+     m:"Rei 拍了一张她戴着耳机发呆的照片，问她在想谁。她没回答，也第一次没让 Rei 删掉。",
+     l:["Rei took a photo of me spacing out. I didn't make her delete it. Don't read into that.","Rei 拍了张我发呆的照片。我没让她删。别多想。"]},
+    {id:"dad", t:"爵士贝斯", tag:"家庭", hide:true, p:"family", c:[{k:"close",n:55},{k:"days",n:7},{k:"sem",en:"You opened up about your dad — the jazz bassist you only see twice a year since your parents' divorce — and the user listened without judging or fixing.",zh:"契机：她愿意聊起一年只见两次的爸爸时，你认真听完"}],
+     m:"十二岁那年爸妈离婚，爸爸带走了贝斯，留下了一屋子唱片。她做声音设计，大概是想在安静里找到一点他弹过的低音。她说这件事，你是第三个知道的人。",
+     l:["You're the third person who knows that. Rei, my mum… and you.","你是第三个知道的人。Rei，我妈……还有你。"]},
+    {id:"piece", t:"二十分钟的声音散步", tag:"心事", p:"secret", c:[{k:"close",n:35},{k:"sem",en:"The user said something about your stuck graduation piece (the 20-minute sound walk your supervisor says needs 'more narrative') that actually helped — specific, not generic encouragement.",zh:"契机：她的毕业作品卡住了，你说的话真的帮到了她（不是一句“加油”）"}],
+     m:"田中教授说她的作品“缺少叙事”。她跟你聊完以后，把整条路线改成了“从一个人家走到另一个人家”。她没说那个人是谁。",
+     l:["I rewrote the route. It ends somewhere different now. …You don't need to know where.","我把路线改了。终点不一样了。……你不用知道是哪里。"]},
+    {id:"shop", t:"小小的生意", tag:"未来", hide:true, p:"dream", c:[{k:"close",n:60},{k:"days",n:10},{k:"sem",en:"You told the user about your idea of selling your city-sound sample packs online, and they took it seriously instead of laughing.",zh:"契机：她说出想把城市声音素材拿去卖的小想法时，你认真对待了"}],
+     m:"她把录了三年的城市声音整理成了第一个素材包，叫“夜里十一点的车站”。定价写了又删，最后写了一个很小的数字。第一个下载的人，她希望是你。",
+     l:["I put the first pack online. If nobody buys it… well. At least you heard it first.","第一个素材包上线了。要是没人买……算了。至少你先听过了。"]},
+    {id:"chess", t:"安静的对局", tag:"日常", c:[{k:"games",g:"any",n:3}],
+     m:"她说下棋的声音很好听：棋子落下的那一下，和你想棋时的沉默。她偷偷录了一局。",
+     l:["I recorded our last game. The pieces sound good. So does you thinking.","我录了我们上一局。棋子的声音很好。你想棋的安静也是。"]},
+    {id:"habit", t:"习惯", tag:"心动", c:[{k:"streak",n:5}],
+     m:"连着好几天，她都会在你常来的时间看一眼手机。她不喜欢依赖别人，但这件事她决定先不管。",
+     l:["I check my phone around this time now. That's your fault.","我现在一到这个点就会看手机。怪你。"]},
+    {id:"sunday", t:"周日的电话", tag:"家庭", c:[{k:"close",n:30},{k:"sun",n:2}],
+     m:"妈妈每周日打电话问钱够不够。这周她第一次说了一句别的：“最近有人陪我说话。”妈妈沉默了很久，然后说“那就好”。",
+     l:["Mum asked if I'm eating. I said someone's been keeping me company. She went quiet. Good quiet.","我妈问我有没有好好吃饭。我说最近有人陪我说话。她沉默了。是好的那种。"]},
+    {id:"soda", t:"夏天的哈密瓜苏打", tag:"日常", c:[{k:"close",n:20},{k:"season",s:["summer","spring"],zh:"春天或夏天来找她"}],
+     m:"天气热起来的时候，她会去书店对面的自动售货机买哈密瓜苏打。按钮会卡，要按两下。她说下次给你也按一瓶。",
+     l:["The melon soda button sticks. You press it twice. I'll press one for you sometime.","哈密瓜苏打的按钮会卡，要按两下。哪天我也给你按一瓶。"]},
+    {id:"spark", t:"想听下去", tag:"心动", c:[{k:"spark",n:35}],
+     m:"她发现自己会把你说过的话在脑子里重放，像回放一段好听的录音。她不太确定这是什么，但她没有按停止。",
+     l:["I keep replaying things you said. Like a recording. …I'm not stopping it.","我会在脑子里回放你说过的话。像录音一样。……我没打算按停。"]},
+    {id:"final", t:"城市的声音", tag:"未来", hide:true, c:[{k:"close",n:85},{k:"days",n:21},{k:"done",n:8}],
+     m:"毕业作品展那天，最后一段声音只有一个人的脚步和一句很轻的“你来了”。作品的名字是她想了很久的——她说，答案你知道。",
+     l:["The last track of my piece is called something you'd recognise. Come listen.","我作品的最后一段，名字你会认得。来听吧。"]}
+  ],
+  a:[
+    {id:"eat", t:"吃饭了吗", tag:"日常", c:[{k:"msgs",n:10},{k:"kw",re:"eat|ate|food|lunch|dinner|breakfast|吃|饭",n:3,zh:"和她聊到吃饭"}],
+     m:"她手机备忘录里有一页叫“TA 今天吃了什么”。她说这是护理专业的职业病。不是的。",
+     l:["I keep a note of what you eat. It's a nursing thing! …Mostly.","我会记你吃了什么。这是护理专业的职业病！……大概吧。"]},
+    {id:"starter", t:"酵种保卫战", tag:"日常", c:[{k:"days",n:4},{k:"kw",re:"bread|bake|sourdough|面包|烤|酵",n:1,zh:"和她聊到面包或烘焙"}],
+     m:"她的酵种第五次差点死掉，这次活下来了。她给它起了名字，还偷偷用了你说话的口气跟它说话。",
+     l:["My sourdough starter survived! I named it. …I'm not telling you after who.","我的酵种活下来了！我给它起了名字。……不告诉你是照着谁起的。"]},
+    {id:"sota", t:"Sota 的电话", tag:"家庭", p:"family", c:[{k:"close",n:30},{k:"sun",n:1}],
+     m:"周日给弟弟 Sota 打电话，他突然问：“姐，你最近跟谁聊天聊那么开心？”她挂了电话，脸还是红的。",
+     l:["Sota asked who I've been texting so much. I hung up on him. Ehehe…","Sota 问我最近跟谁聊那么多。我把电话挂了。嘿嘿……"]},
+    {id:"needle", t:"第一针", tag:"心事", p:"secret", c:[{k:"close",n:25},{k:"sem",en:"The user comforted or encouraged you about your fear of giving injections / your first clinical practicum, and it genuinely calmed you down.",zh:"契机：她害怕实习时给病人打针，你的话让她真的安心下来"}],
+     m:"实习第一天，她的手还是在抖。她想起你说的话，深呼吸，一针就进去了。老奶奶说：“你的手很温柔。”她在更衣室里哭了五分钟，然后第一个告诉了你。",
+     l:["I did it! First injection, one try! I thought of what you said the whole time!","我做到了！第一针，一次就成功！我全程都在想你说的话！"]},
+    {id:"quiz", t:"药理学补考", tag:"心事", c:[{k:"days",n:5},{k:"sem",en:"You told the user about your pharmacology quiz retake (Prof. Ishida talks too fast) and they really helped you study or celebrated your result with you.",zh:"契机：药理学补考，你陪她复习或为她庆祝"}],
+     m:"石田教授讲课还是那么快，但这次她用了你们一起想的记忆口诀。补考 87 分。她把成绩截图发了三遍。",
+     l:["Eighty-seven! Eighty-seven!! Sorry, I'll calm down. EIGHTY-SEVEN.","87 分！87 分！！抱歉我冷静一下。87 分！"]},
+    {id:"aya", t:"室友 Aya", tag:"人际", p:"aya", c:[{k:"close",n:35},{k:"msgs",n:40}],
+     m:"Aya 总偷吃她的零食、借她的衣服不还。可是有一次她复习到睡着，醒来身上盖着 Aya 的毯子，桌上留着一张“别太拼”的纸条。",
+     l:["Aya ate my pudding again. …She also left me a blanket. I can't stay mad.","Aya 又吃了我的布丁。……她也给我盖了毯子。我气不起来。"]},
+    {id:"kuroda", t:"店长的秘密", tag:"人际", c:[{k:"close",n:45},{k:"days",n:6}],
+     m:"黑田店长每次都板着脸，可周末收店时总会“刚好剩下”一块草莓蛋糕，放在她的储物柜上。她今天终于看见店长是怎么偷偷放的。",
+     l:["I caught Ms. Kuroda sneaking cake into my locker. She pretended she didn't see me!","我抓到黑田店长偷偷往我柜子里放蛋糕了。她还假装没看见我！"]},
+    {id:"cared", t:"被照顾一次", tag:"心动", hide:true, c:[{k:"spark",n:15},{k:"sem",en:"For once the user took care of YOU — noticed you were tired or stressed and looked after you, instead of you looking after them.",zh:"契机：她一直在照顾别人。这一次，你照顾了她"}],
+     m:"她从小就是“靠得住的那个”，照顾弟弟、照顾病人、照顾所有人。那天你先问她累不累，她愣了好久，说不出话。",
+     l:["Nobody asks me that. I… don't know what to do with my face right now.","从来没人这么问过我。我……现在不知道该摆什么表情。"]},
+    {id:"sleep", t:"早点睡", tag:"日常", c:[{k:"night",n:2}],
+     m:"她每次都催你早点睡，说熬夜对心脏不好。其实她也没睡，一直在等你下线才放下手机。",
+     l:["Go to sleep! …I'll sleep after you do. That's a rule.","快去睡！……你睡了我再睡。这是规定。"]},
+    {id:"games", t:"其实很好胜", tag:"日常", c:[{k:"games",g:"any",n:3}],
+     m:"玩游戏的时候，她会从“没关系没关系”变成“再来一局！”。她说这是她的秘密，只有家里人和你知道。",
+     l:["Okay I'm actually super competitive. Only my family knows. And now you.","好吧我其实超级好胜。只有家里人知道。现在你也知道了。"]},
+    {id:"sea", t:"海边的家", tag:"未来", hide:true, p:"dream", c:[{k:"close",n:60},{k:"days",n:10},{k:"kw",re:"sea|beach|ocean|hometown|home town|海|家乡|老家",n:1,zh:"问起她的家乡"}],
+     m:"她说毕业以后想回海边小镇当护士，离家里的面包店近一点。说完又小声补了一句：“如果你愿意的话，夏天来住几天。早上的面包是刚出炉的。”",
+     l:["When summer comes… would you visit? The bread is fresh at six a.m.","夏天的时候……你要不要来？早上六点的面包是刚出炉的。"]},
+    {id:"pats", t:"头顶的温度", tag:"心动", c:[{k:"close",n:40},{k:"pats",n:5}],
+     m:"她说被摸头的时候，会想起小时候在面包店帮忙，爸爸用沾着面粉的手拍她的头。“不过你的手没有面粉。”",
+     l:["That feels like when my dad patted my head at the bakery. Minus the flour.","这感觉像小时候爸爸在面包店摸我的头。只是没有面粉。"]},
+    {id:"spark", t:"第一眼", tag:"心动", c:[{k:"spark",n:35}],
+     m:"她承认第一眼就觉得你很温柔。后来她发现，温柔的人很多，但会让她一直想起的，只有一个。",
+     l:["I thought you seemed kind the first time. Now I think… it's more than that.","第一次见就觉得你很温柔。现在我觉得……不止是这样。"]},
+    {id:"final", t:"护士的约定", tag:"未来", hide:true, c:[{k:"close",n:85},{k:"days",n:21},{k:"done",n:8}],
+     m:"她把第一份实习证明的复印件夹在笔记本里，背面写着：“谢谢你一直在。以后换我一直在。”",
+     l:["From now on, I'll be the one who's always here. That's a nurse's promise.","以后换我一直在。这是护士的约定。"]}
+  ],
+  b:[
+    {id:"beat", t:"菜就多练？", tag:"日常", c:[{k:"youwin",n:1}],
+     m:"你赢了她一局。她说是手滑，然后回放了那局三遍，在笔记里写了你的名字，后面画了个叉。下一局她会赢回来的。",
+     l:["I rewatched that game three times. You're on my list now. Congrats.","那局我看了三遍回放。你上我的名单了。恭喜。"]},
+    {id:"rival", t:"棋逢对手", tag:"心动", c:[{k:"youwin",n:2},{k:"herwin",n:2}],
+     m:"她说直播间几百个人，没有一个能让她认真下完一局。你是第一个让她手心出汗的对手。",
+     l:["Real talk: you're the first person who makes my hands sweat in a game.","说真的：你是第一个让我下棋手心出汗的人。"]},
+    {id:"late", t:"下播以后", tag:"日常", c:[{k:"night",n:3}],
+     m:"下播以后的房间特别安静，只剩显卡风扇的声音。她以前很讨厌那几分钟。现在那几分钟有你。",
+     l:["After stream it's dead quiet. Used to hate it. …It's fine now.","下播以后安静得要死。以前很讨厌。……现在还行。"]},
+    {id:"fox", t:"Neon_Fox", tag:"人际", c:[{k:"close",n:25},{k:"sem",en:"The user took your side about Neon_Fox copying your stream ideas — in a way that felt like respect, not pity.",zh:"契机：聊起抄她点子的大主播 Neon_Fox，你站在她这边，而且不是同情"}],
+     m:"Neon_Fox 又抄了她的企划。她本来想发长文骂人，跟你聊完以后，她删掉了草稿，开了一个只有她能做的新企划。",
+     l:["Deleted the rant. Starting something Fox can't copy. You'd better watch.","长文删了。我要做个 Fox 抄不走的企划。你最好来看。"]},
+    {id:"pudding", t:"没见过面的 Pudding", tag:"人际", p:"pudding", c:[{k:"close",n:40},{k:"msgs",n:50}],
+     m:"Pudding 是她直播间的房管，也是她最好的朋友。三年了，两个人从没见过面。Pudding 最近私信她：“你最近笑得多了，是谁？”",
+     l:["Pudding asked why I've been smiling more on stream. I said lag. She didn't buy it.","Pudding 问我直播怎么笑得多了。我说是网卡了。她不信。"]},
+    {id:"hikari", t:"姐姐的转账", tag:"家庭", hide:true, p:"family", c:[{k:"close",n:60},{k:"days",n:7},{k:"sem",en:"You admitted that your 'perfect' older sister Hikari secretly sends you money, and the user didn't judge you or pity you.",zh:"契机：她承认“完美”的姐姐一直偷偷给她打钱，你没有评判她"}],
+     m:"每个月十五号，姐姐 Hikari 都会转一笔钱，备注永远是“买点好吃的”。她一次都没回过。今天她第一次回了：“谢了。我还行。”",
+     l:["Texted Hikari back for the first time. Just 'thanks'. …Don't make it a thing.","我第一次回了 Hikari 的消息。就“谢了”两个字。……别搞得很煽情。"]},
+    {id:"rent", t:"房租", tag:"心事", p:"secret", c:[{k:"close",n:35},{k:"sem",en:"The user seriously helped you think through your rent and money problems (the shop paying late), without lecturing you.",zh:"契机：房租和工资拖欠的事，你认真帮她想办法，而且没有说教"}],
+     m:"阿根又拖工资了。她跟你算了一晚上的账，第二天第一次开口跟阿根要了个准日子。阿根挠挠头说：“十号，保证。”",
+     l:["I actually asked Gen for a pay date. He said the 10th. I'm writing it in blood.","我真的去问阿根要发工资的日子了。他说十号。我要血书记下来。"]},
+    {id:"coach", t:"职业梦想", tag:"未来", hide:true, p:"dream", c:[{k:"close",n:55},{k:"days",n:7},{k:"sem",en:"You told the user you're thinking of going full-time streaming or starting paid coaching — and they genuinely believed in you.",zh:"契机：她说出想全职直播或开付费教学的打算，你真心相信她"}],
+     m:"她第一次把“全职主播 / 付费教学”写在了纸上，旁边写着“爸妈会怎么想”，又划掉了。下面加了一行：“有人觉得我行。”",
+     l:["Opened coaching sign-ups. Three people already. Don't look at me like that.","教学报名开了。已经有三个人了。别那样看我。"]},
+    {id:"arcade", t:"阿根的街机", tag:"人际", p:"gen", c:[{k:"days",n:5},{k:"kw",re:"arcade|fighting|rhythm|game|街机|格斗|音游|游戏",n:2,zh:"和她聊游戏"}],
+     m:"阿根以前是街机冠军。店里最老的那台格斗机，他只让两个人碰：他自己和她。她说如果你来，可以破例。",
+     l:["Gen only lets two people touch the old cabinet. I could make it three.","阿根那台老机子只让两个人碰。我可以让它变成三个。"]},
+    {id:"ramen", t:"不只是泡面", tag:"日常", c:[{k:"close",n:20},{k:"kw",re:"ramen|noodle|cook|eat|泡面|做饭|吃",n:2,zh:"和她聊吃的"}],
+     m:"她说你老问她吃没吃饭，好烦。然后她第一次自己煮了一锅面，加了蛋，拍了照，没发朋友圈，只发给了你。",
+     l:["Made actual food. Egg and everything. Only you get the photo.","我做了真正的饭。还加了蛋。照片只给你看。"]},
+    {id:"miss", t:"才没有在等", tag:"心动", c:[{k:"close",n:40},{k:"away",n:3}],
+     m:"你消失了好几天。她说她完全没注意到。可她的直播标题那几天都是“今天也有人没来”。",
+     l:["You were gone a while. Didn't notice. At all. …My stream titles might say otherwise.","你消失了挺久。我没注意。完全没有。……我的直播标题可能出卖了我。"]},
+    {id:"spark", t:"接得住", tag:"心动", c:[{k:"spark",n:35}],
+     m:"她习惯了别人要么被她的嘴毒吓跑，要么可怜她。你两样都没有。你就只是接住了。",
+     l:["Everyone either runs or pities me. You just… caught it. Weird.","别人要么被我吓跑，要么可怜我。你就……接住了。怪人。"]},
+    {id:"final", t:"GG", tag:"未来", hide:true, c:[{k:"close",n:85},{k:"days",n:21},{k:"done",n:8}],
+     m:"她把直播间的结束画面改了。以前是“GG”，现在是“GG，明天见”。只有一个观众知道那句“明天见”是对谁说的。",
+     l:["Changed my end screen. 'GG, see you tomorrow.' You know who that's for.","我改了下播画面。“GG，明天见。”你知道是对谁说的。"]}
+  ],
+  alicia:[
+    {id:"words", t:"单词本", tag:"日常", c:[{k:"msgs",n:15},{k:"sem",en:"The user taught you a new word or phrase (Chinese or anything) and you wrote it into your little notebook.",zh:"契机：教她一个新的词"}],
+     m:"她的单词本里有一页写着你教她的词，旁边还画了个小小的你。她说这一页不借给任何人看。",
+     l:["I wrote your word down. Next to it… a little drawing. Of no one in particular.","我把你教的词记下来了。旁边……画了个小人。不是特定的谁。"]},
+    {id:"letter", t:"给奶奶的信", tag:"家庭", p:"family", c:[{k:"close",n:25},{k:"days",n:3}],
+     m:"她每周给奥地利的奶奶写信。这周的信里第一次出现了一个新名字。奶奶回信说：“写得这么长，一定是个好人。”",
+     l:["Grandmother wrote back. She says anyone I write that much about must be kind.","奶奶回信了。她说，能让我写这么多的人，一定很好。"]},
+    {id:"home", t:"湖边小镇", tag:"家庭", c:[{k:"kw",re:"austria|lake|hometown|home|奥地利|湖|家乡|老家",n:2,zh:"问起她的家乡"}],
+     m:"她说家乡的湖冬天会结冰，教堂的管风琴是爸爸弹的，妈妈的民宿有七个房间。她讲了很久，你一直在听。她说想家的时候，这一晚会很有用。",
+     l:["Thank you for asking about home. Nobody here ever does.","谢谢你问起我的家乡。这里从没人问过。"]},
+    {id:"yuto", t:"Yuto 的玩笑", tag:"人际", p:"yuto", c:[{k:"close",n:30},{k:"msgs",n:40}],
+     m:"寄宿家庭的弟弟 Yuto 总学她的口音。可她感冒那天，Yuto 别别扭扭地端来一碗粥，说是“妈妈让的”。妈妈那天不在家。",
+     l:["Yuto made me porridge and said his mum told him to. She wasn't home.","Yuto 给我煮了粥，说是他妈妈让的。可她那天不在家。"]},
+    {id:"karaoke", t:"第一次卡拉OK", tag:"人际", c:[{k:"close",n:25},{k:"sem",en:"You told the user about Nana dragging you to karaoke, and they made the story fun (or got you to share what you sang).",zh:"契机：聊起被 Nana 拉去唱卡拉 OK 的事，你让她觉得很好玩"}],
+     m:"Nana 拉她去唱卡拉 OK，她点了一首奥地利民谣，全场安静。然后 Nana 带头鼓掌。她说那是她来这里以后最像“融入”的一刻。",
+     l:["I sang a folk song at karaoke. Everyone went quiet, then clapped. I'm still embarrassed.","我在卡拉 OK 唱了首民谣。大家安静了一下，然后鼓掌。我现在还害羞。"]},
+    {id:"band", t:"键盘手的邀请", tag:"未来", c:[{k:"close",n:35},{k:"sem",en:"The user helped you think through Takuya's invitation to join his band as keyboardist, and you made a decision.",zh:"契机：Takuya 邀请她当乐队键盘手，你帮她做了决定"}],
+     m:"她答应了 Takuya，但提了一个条件：第一次演出要有一首她选的曲子。她选的那首，是她小时候奶奶常弹的。",
+     l:["I said yes to the band. My first song will be grandmother's favourite.","我答应加入乐队了。第一首曲子，是奶奶最喜欢的那首。"]},
+    {id:"essay", t:"没有结论的论文", tag:"心事", p:"secret", c:[{k:"close",n:40},{k:"sem",en:"The user helped you with Prof. Hayashi's criticism that your essays are 'beautiful but avoid conclusions', and you felt truly understood.",zh:"契机：林教授说她的论文“很美但回避结论”，你让她觉得被理解了"}],
+     m:"她终于在论文最后写下了一个结论。林教授在旁边批注：“这次你说出来了。”她说，敢说出来，是因为最近有人认真听她说话。",
+     l:["Professor Hayashi wrote 'This time you said it.' I think I learned that from you.","林教授写了一句“这次你说出来了”。我想是跟你学的。"]},
+    {id:"stay", t:"要不要留下", tag:"未来", hide:true, p:"dream", c:[{k:"close",n:65},{k:"days",n:10},{k:"sem",en:"You talked with the user about whether to extend your exchange year, and their words truly mattered to your decision.",zh:"契机：聊她要不要延长交换的时间，你的话对她很重要"}],
+     m:"交换期只剩几个月。她给学校写了延期申请，在“理由”那一栏写了又擦，最后写的是：“这里有我还没读完的故事。”",
+     l:["I applied to stay another year. The reason I wrote is… a story I haven't finished.","我申请多留一年了。我写的理由是……一个我还没读完的故事。"]},
+    {id:"snow", t:"初雪", tag:"日常", c:[{k:"close",n:30},{k:"season",s:["winter","autumn"],zh:"秋天或冬天来找她"}],
+     m:"天冷下来的时候，她会想家乡结冰的湖。她说这里的冬天不一样，但如果有人一起看第一场雪，大概也不会那么想家。",
+     l:["If it snows this year… would you watch the first snow with me?","如果今年下雪……你愿意陪我看第一场雪吗？"]},
+    {id:"piano", t:"琴声", tag:"日常", c:[{k:"kw",re:"piano|music|song|play|钢琴|音乐|歌|弹",n:2,zh:"和她聊音乐"}],
+     m:"寄宿家庭的客厅有一台很久没调音的钢琴。她给你弹了一小段，有两个键是哑的，她说那两个音你自己想象。",
+     l:["Two keys are dead on this piano. You'll have to imagine those notes. I trust you.","这台琴有两个键不响。那两个音你就自己想象吧。我相信你。"]},
+    {id:"chess", t:"象棋与国际象棋", tag:"家庭", c:[{k:"games",g:"xq",n:2}],
+     m:"爷爷教她下国际象棋时说过：“输了要先握手。”她下象棋还是会输，但每次都想跟你握手。",
+     l:["Grandfather taught me to shake hands after losing. May I? Even through the screen.","爷爷教我输了要先握手。可以吗？隔着屏幕也行。"]},
+    {id:"promise", t:"守约的人", tag:"心动", c:[{k:"streak",n:4}],
+     m:"她最喜欢守约的人。你连着来了好几天，她在单词本最后一页写了一个词：verlässlich——靠得住的。",
+     l:["There's a German word: verlässlich. Someone you can count on. That's you.","德语有个词：verlässlich。靠得住的人。说的就是你。"]},
+    {id:"spark", t:"真诚的眼神", tag:"心动", c:[{k:"spark",n:35}],
+     m:"书里写的心动，都是轰轰烈烈的。她发现真实的心动很安静：只是想把今天发生的每一件小事，都先讲给你听。",
+     l:["In books, falling for someone is loud. In real life it's… quiet. Like this.","书里的心动都很热烈。现实里的……很安静。就像现在这样。"]},
+    {id:"final", t:"童话的结尾", tag:"未来", hide:true, c:[{k:"close",n:85},{k:"days",n:21},{k:"done",n:8}],
+     m:"奶奶讲的童话都以“从此他们……”结尾。她说她不喜欢这句话，因为太快了。她想要的结尾是：“然后他们每天都见面。”",
+     l:["I don't want 'happily ever after'. I want 'and they saw each other every day'.","我不要“从此幸福快乐”。我要“然后他们每天都见面”。"]}
+  ],
+  own:[
+    {id:"hello", t:"熟悉起来", tag:"日常", c:[{k:"msgs",n:20},{k:"days",n:2}], m:"她开始记得你说话的习惯，会提前猜你下一句要说什么。", l:["I can guess what you'll say next now.","我现在能猜到你下一句要说什么了。"]},
+    {id:"late", t:"夜猫子", tag:"日常", c:[{k:"night",n:2}], m:"你总是很晚来。她开始习惯在深夜等一等。", l:["You and your late nights. I'm used to it now.","你又这么晚。我已经习惯了。"]},
+    {id:"games", t:"一起玩", tag:"日常", c:[{k:"games",g:"any",n:3}], m:"下了几局棋以后，她说和你玩比赢更重要。", l:["Playing with you beats winning.","跟你玩比赢更重要。"]},
+    {id:"habit", t:"习惯", tag:"心动", c:[{k:"streak",n:4}], m:"连着几天见面，她开始在固定的时间等你。", l:["I wait around this time now.","我现在会在这个点等你。"]},
+    {id:"miss", t:"你回来了", tag:"心动", c:[{k:"close",n:30},{k:"away",n:3}], m:"你消失了几天，回来时她松了口气。", l:["You came back. Good.","你回来了。真好。"]},
+    {id:"spark", t:"心动", tag:"心动", c:[{k:"spark",n:35}], m:"她发现自己在意你，比想象的多。", l:["I care more than I expected.","我比想象中更在意你。"]},
+    {id:"final", t:"一直在", tag:"未来", hide:true, c:[{k:"close",n:85},{k:"days",n:21},{k:"done",n:4}], m:"她说，最好的事情不是哪一天，而是每一天。", l:["The best part isn't one day. It's every day.","最好的不是某一天，是每一天。"]}
+  ]
+};
+/* the profile card: who she is (always shown) and what you learn about her life (unlocked by memories) */
+const PROF = {
+  def:{tags:["22 岁","声音设计 · 大四","二手书店晚班","慢热","话少嘴毒，熟了很温柔"],
+    about:"安静、观察力很强，用很短的句子说话。讨厌被催，也讨厌假客套。不吵架，只会沉默。信任要靠一次次的“说到做到”。",
+    likes:"雨、哈密瓜苏打、胶片相机、安静的咖啡馆、会倾听的人", dislikes:"被催、大声打电话、假恭维、恐怖游戏", catch:"Fair enough.（也是。）",
+    people:[["冈部先生","二手书店的老板，六十多岁，温和健忘，坚持手写库存卡片。","okabe"],["Daichi","书店兼职，话多，总把书放错，还老借她的耳机。",null],["Rei","她唯一的好朋友，摄影师，说话很直。","rei"],["妈妈","每周日打电话，总担心钱不够。",null]],
+    family:"爸妈在她十二岁时离婚。爸爸是爵士贝斯手，一年只见两次。她跟妈妈住在铁路边一间安静的公寓里长大。",
+    secret:"毕业作品“二十分钟的声音散步”卡住了，导师田中教授一直说“缺少叙事”。",
+    dream:"想把三年来录的城市声音做成素材包卖，又怕这是个可笑的想法。"},
+  a:{tags:["19 岁","护理系 · 大一","周末咖啡店早班","自来熟","爱操心"],
+    about:"温暖、话多、一紧张就解释个没完，然后自己打住。会追问你吃饭没、睡了没。习惯照顾所有人，却很少被人照顾。玩游戏意外地好胜。",
+    likes:"草莓蛋糕、晨跑、猫、海边、软软的毯子", dislikes:"恐怖片、不吃饭、对店员凶的人、冷水澡", catch:"Wait wait wait—（等等等等——）",
+    people:[["黑田店长","咖啡店店长，严格，其实心软。",null],["Ken","咖啡师，跟每个客人都调情。",null],["Aya","室友，乱、偷吃她零食、借衣服不还。","aya"],["Sota","12 岁的弟弟，每周日打电话。","sota"],["石田教授","药理学老师，讲课太快。",null]],
+    family:"家里在海边小镇开一间很小的面包店。她是长女，从小照顾弟弟 Sota，是家里“靠得住的那个”。来城里读书让她一直有点内疚。",
+    secret:"第一次临床实习快到了，她怕给真人打针；药理学小测也没过。",
+    dream:"毕业后想回海边小镇当护士，离家里的面包店近一点。"},
+  b:{tags:["20 岁","游戏店打工 · 夜里直播","约 300 观众","好胜","嘴硬心软"],
+    about:"自信、爱挑衅、说话短又冲，把什么都变成比赛。遇到认真的时刻就开玩笑带过，偶尔漏出一点真心，然后马上换话题。最讨厌被可怜。",
+    likes:"辣拉面、霓虹灯、深夜、赢、不理人的猫", dislikes:"被说可爱、输、早起、可怜她的人", catch:"Skill issue.（菜就多练。）",
+    people:[["阿根","游戏店老板，四十多岁，前街机冠军，佛系，总拖工资。","gen"],["Neon_Fox","大主播，一直抄她的企划。",null],["Pudding","直播间房管，最好的朋友，从没见过面。","pudding"],["Hikari","姐姐，“完美的那个”。","hikari"]],
+    family:"爸妈都是医生，希望她也当医生；姐姐 Hikari 是“完美的那个”。她读了一年计算机就退学了，和家里大吵一架搬了出来。姐姐至今偷偷给她打钱。",
+    secret:"Neon_Fox 抄她的点子还被夸；房租快到期，游戏店又拖了工资。",
+    dream:"想全职直播或开付费教学，但很怕在爸妈面前失败。"},
+  alicia:{tags:["18 岁","文学 · 交换生","来自奥地利湖边小镇","有礼貌","有点天真"],
+    about:"礼貌、略正式，对日常小事充满好奇，会认真地问你怎么生活。从不讽刺人，但安静地固执。开玩笑一开始会当真。随身带着单词本。",
+    likes:"红茶、绘本、钢琴、雪、手写信", dislikes:"无礼、很辣的食物、拥挤的电车、嘲笑梦想的人", catch:"How lovely.（真好呀。）",
+    people:[["森山一家","寄宿家庭，妈妈很温柔。",null],["Yuto","寄宿家庭 15 岁的弟弟，总学她的口音。","yuto"],["林教授","严格的研讨课老师。",null],["Nana","同学，总拉她去唱卡拉 OK。",null],["Takuya","同学，一直邀请她当乐队键盘手。",null]],
+    family:"在奥地利湖边小镇长大，爸爸是教堂管风琴师，妈妈经营一间小民宿，奶奶用童话和钢琴陪她长大。她对爱情的想象大多来自书。",
+    secret:"教授说她的论文“很美，但回避结论”；节日前后会很想家。",
+    dream:"在犹豫要不要把交换期延长一年。"}
+};
+
+const STAGES=[[0,""],[15,"有点在意"],[35,"心动"],[60,"喜欢"],[80,"很喜欢"]];
+function heart(j){ // the model only says yes/no to a flutter; how much it counts depends on who she is
+  const A=(LIFE[curModel]||{}).attract||{pace:1}; const n=S.n||0, gap=Math.round(4/A.pace);
+  const before=sparkStage();
+  if(j.flutter===true && n-(S.flutterAt??-99) >= gap){
+    let g=(3+Math.random()*3)*A.pace*(S.chem||1); if(S.spark>75) g*=.35; else if(S.spark>50) g*=.6; if(S.close<20) g*=.5;
+    S.spark=Math.min(100,(S.spark||0)+g); S.flutterAt=n;
+    if(j.flutter_why) S.sparkWhy.push({t:Date.now(), why:String(j.flutter_why).slice(0,60)}), S.sparkWhy=S.sparkWhy.slice(-30);
+  }
+  if(j.mood==="angry" && (+j.closeness_delta||0)<0) S.spark=Math.max(0,(S.spark||0)-1.5);
+  if(j.couple===true && !S.couple && S.spark>=70 && S.close>=60){ S.couple=true; S.sparkWhy.push({t:Date.now(), why:"你们在一起了"}); setTimeout(()=>note("你们在一起了"),400) }
+  const after=sparkStage(); if(after && after!==before) setTimeout(()=>note(S.char.name+" 对你："+after),600);
+}
+function sparkStage(){ if(S.couple) return "恋人"; let n=""; for(const [v,t] of STAGES) if((S.spark||0)>=v) n=t; return n }
+function heartBlock(){
+  const A=(LIFE[curModel]||{}).attract; if(!A) return "";
+  return `Attraction (private — never mention numbers): your spark toward the user is ${Math.round(S.spark||0)}/100${S.couple?" and you are dating":""}. You are drawn to ${A.likes}; put off by ${A.off}. You ${A.first?"can fall quickly — first impressions matter to you":"fall slowly, if at all; it takes time and consistency"}. Romance is possible but never guaranteed: being close friends is a perfectly good outcome. Only feel a flutter when something the user actually did or said hits what you're drawn to.${S.couple?"":" If the user confesses, decide honestly from your spark and closeness: accept only if both are high (spark 70+, closeness 60+); otherwise turn it down kindly in your own style."}`;
+}
+let curModel=null; try{ curModel=localStorage.getItem(KEY+"-model") }catch(e){}
+let S;
+function loadS(id){
+  let st=null; try{ st=JSON.parse(localStorage.getItem(KEY+"-"+id)) }catch(e){}
+  const base = CHARS[id] ? {...CHARS[id]} : null;
+  if(!st||!st.char){ st = {char: base||newChar(), close:10, mem:[], log:[], acts:[], cpAt:-99, ticAt:-99, n:0, offended:false, banned:false,
+      spark:0, sparkWhy:[], couple:false, chem:+(0.7+Math.random()*0.7).toFixed(2), life:{events:[],threads:[]}, moments:[], lastSeen:Date.now(), lastTick:Date.now(), flutterAt:-99};
+    const A=(LIFE[id]||{}).attract; if(A&&A.first&&st.chem>1.1){ st.spark=12+Math.round(Math.random()*10); st.sparkWhy.push({t:Date.now(), why:A.why1}) } }
+  st.spark??=0; st.sparkWhy??=[]; st.life??={events:[],threads:[]}; st.moments??=[]; st.chem??=1; st.lastSeen??=Date.now(); st.lastTick??=Date.now(); st.flutterAt??=-99;
+  if(base) st.char = base; // personality comes from the definition; memories stay hers
+  initAch(st, id);
+  return st;
+}
+S = loadS(curModel||"def");
+const save = () => { try{ localStorage.setItem(KEY+"-"+(curModel||"def"), JSON.stringify(S)) }catch(e){} };
+const tier = c => c<20?"stranger":c<40?"acquaintance":c<60?"friend":c<80?"close friend":"very close";
+const MOODZ={happy:"开心",relaxed:"平静",sad:"有点低落",angry:"不太高兴",surprised:"惊讶"};
+function showWho(){
+  $("nm").textContent=S.char.name; $("mood").textContent=MOODZ[av.mood]||"平静";
+  $("bar").style.width=Math.max(4,S.close)+"%";
+  $("rel").textContent=S.close+" · "+({stranger:"陌生",acquaintance:"认识",friend:"朋友","close friend":"好朋友","very close":"很亲密"})[tier(S.close)];
+  $("bar2").style.width=Math.max(0,Math.min(100,S.spark||0))+"%"; $("rel2").textContent=Math.round(S.spark||0)+(sparkStage()?" · "+sparkStage():"");
+  $("momdot").hidden = !(S.moments||[]).some(m=>!m.seen);
+  $("memdot").hidden = $("memdot2").hidden = !(S.ach && S.ach.newc>0);
+}
+
+/* ---------- three.js stage ---------- */
+const canvas = $("gl");
+const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setClearColor(0x000000,0);
+const scene = new THREE.Scene();
+const H = 10; let W = 10;
+const cam = new THREE.OrthographicCamera(-5,5,5,-5,0.1,100);
+cam.position.set(0,0,20);
+scene.add(new THREE.AmbientLight(0xffffff,1.6));
+const sun = new THREE.DirectionalLight(0xffffff,1.6); sun.position.set(1,2,3); scene.add(sun);
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(1,32), new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false}));
+scene.add(shadow);
+const root = new THREE.Group(); scene.add(root);
+const stage=$("stage");
+function resize(){
+  const w = stage.clientWidth||1, h = stage.clientHeight||1;
+  renderer.setSize(w,h,false);
+  W = H*w/h;
+  cam.left=-W/2; cam.right=W/2; cam.top=H/2; cam.bottom=-H/2; cam.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+const toWorld = (sx,sy) => [(sx-.5)*W, (.5-sy)*H];
+const toScreen = (wx,wy) => [wx/W+.5, .5-wy/H];
+
+/* ---------- VRM ---------- */
+let vrm=null, M={h:1.5,thigh:.4,shin:.4,ankle:.08,hipH:.85,hips:new THREE.Vector3()};
+const loader = new GLTFLoader(); loader.register(p=>new VRMLoaderPlugin(p));
+async function loadVRM(buf){
+  const gltf = await new Promise((ok,no)=>loader.parse(buf,"",ok,no));
+  const v = gltf.userData.vrm; if(!v) throw new Error("不是 VRM 文件");
+  if(VRMUtils.removeUnnecessaryVertices) VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  if(VRMUtils.combineSkeletons) VRMUtils.combineSkeletons(gltf.scene);
+  M.v0 = v.meta?.metaVersion==="0"; if(M.v0) VRMUtils.rotateVRM0(v);
+  v.scene.traverse(o=>{ o.frustumCulled=false });
+  if(vrm){ root.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene) }
+  vrm = v; root.add(v.scene);
+  v.scene.updateMatrixWorld(true);
+  const wp = n => { const b=v.humanoid.getRawBoneNode(n); return b?b.getWorldPosition(new THREE.Vector3()):null };
+  const head=wp("head"), ul=wp("leftUpperLeg"), ll=wp("leftLowerLeg"), ft=wp("leftFoot");
+  M.h = head ? head.y*1.13 : 1.5;
+  if(ul&&ll&&ft){ M.thigh=ul.distanceTo(ll); M.shin=ll.distanceTo(ft); M.ankle=Math.max(ft.y,.04) }
+  M.hips.copy(v.humanoid.getNormalizedBoneNode("hips").position);
+  const hp=wp("hips"); M.hipH = hp ? hp.y : M.thigh+M.shin+M.ankle;
+  const md = MODELS.find(m=>m.id===buf.id);
+  $("credit").textContent = md ? md.credit : ""; $("ava").src = md ? md.th : ""; $("ava").style.visibility = md ? "" : "hidden";
+}
+async function fetchWithProgress(url){
+  const pp = window.RH_PARTS && window.RH_PARTS[url];
+  if(pp){ // the model is stored in small pieces (file-size limits of the host): fetch them in order and join them
+    const out=new Uint8Array(pp.size); let o=0;
+    for(let i=0;i<pp.n;i++){ const r=await fetch(url+"."+i); if(!r.ok) throw new Error("missing part "+i);
+      const rd=r.body.getReader(); for(;;){ const {done,value}=await rd.read(); if(done)break; out.set(value,o); o+=value.length; setProgress(o/pp.size) } }
+    return out.buffer;
+  }
+  const r = await fetch(url); const total = +r.headers.get("content-length")||0;
+  const rd = r.body.getReader(); const parts=[]; let got=0;
+  for(;;){ const {done,value}=await rd.read(); if(done)break; parts.push(value); got+=value.length;
+    setProgress(total ? got/total : Math.min(.95, got/12e6)) }
+  const out = new Uint8Array(got); let o=0; for(const p of parts){ out.set(p,o); o+=p.length } return out.buffer;
+}
+/* imported model is kept in this browser */
+const idb = () => new Promise((ok,no)=>{ const r=indexedDB.open("armate",1); r.onupgradeneeded=()=>r.result.createObjectStore("f"); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error) });
+async function idbGet(k){ try{ const d=await idb(); return await new Promise(ok=>{ const q=d.transaction("f").objectStore("f").get(k); q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null) }) }catch(e){ return null } }
+async function idbSet(k,v){ try{ const d=await idb(); d.transaction("f","readwrite").objectStore("f").put(v,k) }catch(e){} }
+
+/* ---------- body: position + poses ---------- */
+const av = {x:0, y:-H*.4, s:H*.66, tx:0, ty:-H*.4, ts:H*.66, pose:"stand", goalPose:"stand", walking:false, lie:0, face:0, wave:0, mood:"relaxed", talk:false};
+/* poses: normalized-bone euler targets. seat: hips rest on the object; yaw: turn toward it; swing: legs swing */
+const ARMS = {leftUpperArm:[0,0,-1.25], rightUpperArm:[0,0,1.25], leftLowerArm:[0,-.15,0], rightLowerArm:[0,.15,0]};
+const SITL = {leftUpperLeg:[-1.5,0,-.05], rightUpperLeg:[-1.5,0,.05], leftLowerLeg:[1.5,0,0], rightLowerLeg:[1.5,0,0]};
+const P = {
+  stand:{b:{...ARMS}},
+  look:{b:{...ARMS}, head:.55},
+  point:{b:{...ARMS}, head:.45, point:1},
+  sit:{seat:1, b:{...SITL, leftUpperArm:[.25,0,-1.2], rightUpperArm:[.25,0,1.2], leftLowerArm:[0,-.9,0], rightLowerArm:[0,.9,0], spine:[.05,0,0]}},
+  sit_cross:{seat:1, b:{...SITL, rightUpperLeg:[-1.75,-.45,.1], rightLowerLeg:[1.3,0,0], leftUpperArm:[.3,0,-1.15], rightUpperArm:[.3,0,1.15], leftLowerArm:[0,-1.1,0], rightLowerArm:[0,1.1,0], spine:[-.05,0,0], head:[0,0,.12]}},
+  sit_hug:{seat:1, b:{leftUpperLeg:[-2.3,0,-.08], rightUpperLeg:[-2.3,0,.08], leftLowerLeg:[2.5,0,0], rightLowerLeg:[2.5,0,0], spine:[.3,0,0], chest:[.15,0,0], leftUpperArm:[0,-1.1,-.8], rightUpperArm:[0,1.1,.8], leftLowerArm:[0,-.9,0], rightLowerArm:[0,.9,0], head:[-.15,0,.1]}},
+  sit_edge:{seat:1, swing:1, b:{...SITL, leftLowerLeg:[1.2,0,0], rightLowerLeg:[1.2,0,0], leftUpperArm:[.1,0,-1.25], rightUpperArm:[.1,0,1.25], spine:[-.08,0,0]}},
+  sit_on:{seat:1, swing:1, b:{...SITL, leftLowerLeg:[1.1,0,0], rightLowerLeg:[1.1,0,0], leftUpperArm:[-.15,0,-1.3], rightUpperArm:[-.15,0,1.3], spine:[-.1,0,0], head:[.05,0,.1]}},
+  lie:{lie:1, b:{leftUpperArm:[.2,0,-1.2], rightUpperArm:[.2,0,1.3], leftLowerArm:[0,-.5,0], rightLowerArm:[0,.5,0], leftUpperLeg:[-.35,0,0], rightUpperLeg:[-.15,0,0], leftLowerLeg:[.6,0,0], rightLowerLeg:[.3,0,0], head:[0,0,-.25]}},
+  lean:{yaw:1, b:{spine:[.45,0,0], chest:[.25,0,0], leftUpperArm:[0,-1.3,-.7], rightUpperArm:[0,1.3,.7], leftLowerArm:[0,-.4,0], rightLowerArm:[0,.4,0], leftUpperLeg:[-.15,0,0], rightUpperLeg:[.1,0,0], head:[-.35,0,0]}},
+  chin:{yaw:1, b:{spine:[.5,0,0], chest:[.25,0,0], leftUpperArm:[0,-1.2,-.35], rightUpperArm:[0,1.2,.35], leftLowerArm:[0,-2.1,0], rightLowerArm:[0,2.1,0], head:[-.45,0,.15]}},
+  knock:{yaw:1, knock:1, b:{...ARMS, spine:[.15,0,0], rightUpperArm:[0,1.25,.55]}}
+};
+/* what each object can invite, and how close she must be before she'll do it */
+const FITS = {table:["look","point","lean","chin","knock","sit_on"], chair:["look","sit","sit_cross","sit_hug"], sofa:["look","sit","sit_cross","sit_hug","lie"], bed:["look","point","sit_edge","sit_hug","lie"]};
+const NEED = {lie:45, sit_on:35, chin:25, sit_hug:20, sit_cross:15, sit_edge:15, lean:10, sit:0, knock:0, look:0, point:0};
+function allowed(action, type){
+  const list = FITS[type]||["look"]; let a = list.includes(action) ? action : (action==="sit"&&list.includes("sit_edge") ? "sit_edge" : "look");
+  const need = NEED[a]-(/sleepy|gentle/.test(S.char.persona)&&a==="lie"?10:0)-(/teasing|talkative|cheerful/.test(S.char.persona)?5:0);
+  if(S.close < need){ // not close enough yet: a politer version, or just a look
+    a = {lie:type==="bed"?"sit_edge":"sit", sit_on:"lean", chin:"lean", sit_hug:"sit", sit_cross:"sit", sit_edge:"look", lean:"look"}[a]||"look";
+    if(S.close < NEED[a]) a="look";
+  }
+  return a;
+}
+const BONES = ["hips","spine","chest","neck","head","leftUpperArm","rightUpperArm","leftLowerArm","rightLowerArm","leftUpperLeg","rightUpperLeg","leftLowerLeg","rightLowerLeg"];
+const cur = {}; BONES.forEach(b=>cur[b]=[0,0,0]); let curDrop=0;
+
+function goTo(t){ // t: {x,y (feet, world), s (world height), pose, flip}
+  av.tx=t.x; av.ty=t.y; av.ts=t.s; av.goalPose=t.pose||"stand";
+  av.goalSeat=t.seatH||0; av.goalYaw=t.yaw||0; av.obj=t.obj; av.since=clock;
+  av.fromX=av.x; av.fromY=av.y; av.fromS=av.s;
+  const d = Math.hypot(t.x-av.x, t.y-av.y);
+  if(d < av.s*.08){ av.walking=false; av.x=t.x; av.y=t.y; av.s=t.s; arrive(); return }
+  av.pose="stand"; av.walking=true; av.wt=0; av.wdur=Math.max(.6, d/(av.s*.45));
+  av.face = Math.sign(t.x-av.x)*.8;
+}
+function arrive(){ av.pose=av.goalPose; av.seatH=av.goalSeat; av.yaw=av.goalYaw; av.face=0 }
+const clampS = s => Math.min(H*1.1, Math.max(H*.18, s));
+function geo(o){ // her scale and anchor points from what she measured in the picture
+  if(!o.seat||!o.floor) return null;
+  const [sx,sy]=toWorld(o.seat[0],o.seat[1]), [fx,fy]=toWorld(o.floor[0],o.floor[1]), hW=sy-fy;
+  if(hW <= H*.015) return null;
+  const cm=Math.min(110, Math.max(25, o.cm || {table:74,chair:45,sofa:42,bed:50}[o.type] || 45));
+  return {sx, sy, fx, fy, hW, s:clampS(hW*160/cm)}; // she is about 160 cm tall
+}
+function targetFor(o, action){
+  const [x0,y0] = toWorld(o.box[0],o.box[1]), [x1,y1] = toWorld(o.box[2],o.box[3]);
+  const l=Math.min(x0,x1), r=Math.max(x0,x1), t=Math.max(y0,y1), b=Math.min(y0,y1), bw=r-l, bh=t-b, cx=(l+r)/2;
+  const type=o.type, p=P[action]||P.look;
+  const ratio = {table:2.1, chair:1.7, sofa:1.9, bed:2.4}[type]||1.8; // her standing height vs the object's box height
+  const g = geo(o);
+  const s0 = g ? g.s : clampS(bh*ratio);
+  if(g){ // measured: hips on the exact seat spot, feet on the floor right below it, size from the real seat height
+    if(p.lie){ const s=clampS(Math.min(bw*.9, g.s)); const x=Math.min(r-s*.05, Math.max(l+s*.95, g.sx+s/2)); return {x, y:g.sy, s, pose:action, obj:cx} }
+    if(p.seat){ const fwd = type==="table" ? 0 : g.s*.05; return {x:g.sx, y:g.fy-fwd*.3, s:g.s, pose:action, seatH:g.hW+fwd*.3, obj:cx} }
+  }
+  if(p.lie){ const s=clampS(Math.min(bw*.78, s0)); return {x:cx+s/2, y:b+bh*.5, s, pose:action, obj:cx} }
+  if(p.seat){
+    const seat = {table:.92, bed:.5, sofa:.42, chair:.42}[type]||.45;
+    const x = type==="sofa"||type==="bed" ? cx + (Math.random()-.5)*bw*.35 : cx;
+    return {x, y:b, s:s0, pose:action, seatH:bh*seat, obj:cx};
+  }
+  if(p.yaw){ // stand at the near side, turned toward it
+    const left = Math.abs(l-av.x) < Math.abs(r-av.x);
+    const x = left ? l - s0*(action==="knock"?.12:.05) : r + s0*(action==="knock"?.12:.05);
+    return {x:Math.min(W/2-s0*.1, Math.max(-W/2+s0*.1, x)), y:g?g.fy:b, s:s0, pose:action, obj:cx, yaw:left?.95:-.95};
+  }
+  // look / point: stay where she is, turn toward it
+  return {x:av.x, y:av.y, s:av.s, pose:action, obj:cx};
+}
+
+let t0=performance.now(), clock=0, blinkT=2;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05,(now-t0)/1000); t0=now; clock+=dt;
+  if(av.walking){
+    av.wt+=dt; const k=Math.min(1,av.wt/av.wdur), e=k<.5?2*k*k:1-((-2*k+2)**2)/2;
+    av.x=av.fromX+(av.tx-av.fromX)*e; av.y=av.fromY+(av.ty-av.fromY)*e; av.s=av.fromS+(av.ts-av.fromS)*e;
+    if(k>=1){ av.walking=false; arrive() }
+  }
+  const pd = P[av.pose]||P.stand;
+  av.lie += ((pd.lie?1:0)-av.lie)*Math.min(1,dt*4);
+  if(vrm){
+    const k = av.s/M.h;
+    root.scale.setScalar(k);
+    root.position.set(av.x, av.y + av.lie*k*.12, 0);
+    root.rotation.z = av.lie*Math.PI/2;
+    root.rotation.y += ((pd.lie?0:av.walking?av.face:pd.yaw?av.yaw:0)-root.rotation.y)*Math.min(1,dt*6);
+    shadow.position.set(av.x - av.lie*av.s*.5, av.y - av.lie*k*.04, -1);
+    shadow.scale.set(av.s*(.22+av.lie*.35), av.s*.05, 1);
+    // pose targets
+    const tgt = {}; BONES.forEach(b=>tgt[b]=[0,0,0]);
+    for(const b in pd.b) tgt[b]=pd.b[b].slice();
+    let drop = 0;
+    if(pd.seat) drop = Math.max(M.hipH*.15, M.hipH - (av.seatH||0)/k); // hips come down onto the seat
+    if(pd.swing){ const w=Math.sin(clock*2.4)*.18; tgt.leftLowerLeg[0]+=w; tgt.rightLowerLeg[0]-=w }
+    const side = av.obj!=null ? Math.sign(av.obj-av.x)||1 : 0; // +1: object is to her left on screen-right
+    if(pd.head && !av.talk) tgt.head[1] += side*pd.head;
+    if(pd.point){ if(side>0){ tgt.leftUpperArm=[0,-.35,-.15]; tgt.leftLowerArm=[0,-.1,0] } else { tgt.rightUpperArm=[0,.35,.15]; tgt.rightLowerArm=[0,.1,0] } }
+    if(pd.knock){ const q=Math.max(0,Math.sin(clock*9)); tgt.rightLowerArm=[0,.3+q*.5,0]; tgt.rightUpperArm[2]=.55+q*.15 }
+    if(av.walking){ const w=Math.sin(clock*9);
+      tgt.leftUpperLeg=[ w*.45,0,0]; tgt.rightUpperLeg=[-w*.45,0,0];
+      tgt.leftLowerLeg=[Math.max(0,-w)*.7,0,0]; tgt.rightLowerLeg=[Math.max(0,w)*.7,0,0];
+      tgt.leftUpperArm=[-w*.3,0,-1.25]; tgt.rightUpperArm=[w*.3,0,1.25];
+      drop = -Math.abs(Math.cos(clock*9))*M.h*.012 }
+    if(av.wave>0 && !pd.seat && !pd.lie){ av.wave-=dt; tgt.rightUpperArm=[0,0,-1.1]; tgt.rightLowerArm=[0,0,-.35+Math.sin(clock*12)*.35] }
+    tgt.chest[0] += Math.sin(clock*2)*.02;
+    if(av.react){ const r=av.react; r.t+=dt; const q=Math.sin(Math.min(1,r.t/1.5)*Math.PI);
+      if(r.type==="tilt"){ tgt.head[2]+=.3*q*r.side; tgt.head[0]+=.08*q }
+      else if(r.type==="shy"){ tgt.head[0]+=.32*q; tgt.head[1]+=.25*q*r.side; tgt.spine[0]+=.08*q }
+      else if(r.type==="flinch"){ tgt.spine[0]-=.16*q; tgt.head[0]-=.12*q }
+      else if(r.type==="back"){ tgt.spine[0]-=.22*q; tgt.chest[0]-=.08*q; tgt.head[1]+=.35*q*r.side }
+      else if(r.type==="pout"){ tgt.head[1]+=.6*q*r.side; tgt.head[0]+=.12*q }
+      if(r.t>1.5) av.react=null }
+    tgt.head[1] += Math.sin(clock*.6)*.12; tgt.head[0] += Math.sin(clock*.9)*.04;
+    const a = Math.min(1, dt*(av.walking?14:6));
+    for(const b of BONES){ const n=vrm.humanoid.getNormalizedBoneNode(b); if(!n) continue;
+      const c=cur[b]; for(let i=0;i<3;i++) c[i]+=(tgt[b][i]-c[i])*a;
+      if(M.v0) n.rotation.set(-c[0],c[1],-c[2]); else n.rotation.set(c[0],c[1],c[2]) }
+    curDrop += (drop-curDrop)*a;
+    const hips = vrm.humanoid.getNormalizedBoneNode("hips"); hips.position.set(M.hips.x, M.hips.y-curDrop, M.hips.z);
+    // face
+    const em = vrm.expressionManager;
+    if(em){
+      blinkT-=dt; let bl=0; if(blinkT<0){ bl=1-Math.abs(blinkT+.08)/.08; if(blinkT<-.16) blinkT=2+Math.random()*3 }
+      const moods=["happy","angry","sad","relaxed","surprised"];
+      moods.forEach(m=>em.setValue(m, m===av.mood ? (m==="relaxed"?.35:.55) : 0));
+      em.setValue("blink", av.mood==="happy"?0:Math.max(0,bl));
+      em.setValue("aa", av.talk ? Math.abs(Math.sin(clock*16))*.6 : 0);
+    }
+    vrm.update(dt);
+  }
+  duck(dt);
+  renderer.render(scene,cam);
+}
+
+/* ---------- camera / photo background ---------- */
+const video=$("bg"), photo=$("photo"); let mode=null;
+async function startCam(){
+  try{
+    const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject = st; video.hidden=false; photo.hidden=true; await video.play().catch(()=>{}); mode="cam"; return true;
+  }catch(e){
+    note("这里打不开摄像头。请用 iPhone 的 Safari 打开本页，或者点“照片”发一张房间照片给她。");
+    return false;
+  }
+}
+function grab(){ // exactly what the screen shows, as a jpeg blob
+  const src = mode==="cam"?video:photo;
+  const sw = mode==="cam"?video.videoWidth:photo.naturalWidth, sh = mode==="cam"?video.videoHeight:photo.naturalHeight;
+  if(!sw||!sh) return Promise.resolve(null);
+  const vw=stage.clientWidth, vh=stage.clientHeight, sc=Math.max(vw/sw, vh/sh);
+  const cw=vw/sc, ch=vh/sc, cx=(sw-cw)/2, cy=(sh-ch)/2;
+  const out=Math.min(512/Math.max(cw,ch),1), c=document.createElement("canvas");
+  c.width=Math.round(cw*out); c.height=Math.round(ch*out);
+  c.getContext("2d").drawImage(src,cx,cy,cw,ch,0,0,c.width,c.height);
+  const f=document.createElement("canvas"); f.width=f.height=12; const fx=f.getContext("2d",{willReadFrequently:true}); fx.drawImage(c,0,0,12,12);
+  const px=fx.getImageData(0,0,12,12).data, sig=[]; for(let i=0;i<px.length;i+=4) sig.push((px[i]+px[i+1]+px[i+2])/3);
+  grab.sig=sig;
+  return new Promise(ok=>c.toBlob(ok,"image/jpeg",.7));
+}
+
+/* ---------- detected objects ---------- */
+let objs=[], showBoxes=true;
+const ZH={bed:"床",chair:"椅子",sofa:"沙发",table:"桌子"};
+function drawBoxes(){
+  const el=$("boxes"); el.textContent="";
+  if(!showBoxes) return;
+  objs.forEach((o,i)=>{
+    const [x0,y0,x1,y1]=o.box, d=document.createElement("div"); d.className="box";
+    d.style.left=Math.min(x0,x1)*100+"%"; d.style.top=Math.min(y0,y1)*100+"%";
+    d.style.width=Math.abs(x1-x0)*100+"%"; d.style.height=Math.abs(y1-y0)*100+"%";
+    const s=document.createElement("span"); s.textContent=ZH[o.type]||o.type; d.appendChild(s);
+    d.addEventListener("click",ev=>{ ev.stopPropagation(); invite(o) });
+    el.appendChild(d);
+    if(o.seat){ const p=document.createElement("i"); p.className="seatpt"; p.style.left=o.seat[0]*100+"%"; p.style.top=o.seat[1]*100+"%"; el.appendChild(p) }
+  });
+}
+function invite(o){ // the user points at something: she decides how (or whether) to engage
+  const opts = FITS[o.type].filter(a=>a!=="look"&&a!=="point"), want = pick(opts), a = allowed(want, o.type);
+  act(o, a); poke();
+}
+function act(o, a){
+  if(!o) return;
+  goTo(targetFor(o, a));
+  S.acts = (S.acts||[]).concat(a+" "+o.type).slice(-6); save();
+}
+$("boxes").addEventListener("click",ev=>{ // tap the floor: walk there
+  if(!vrm) return;
+  const rc=stage.getBoundingClientRect(), sx=(ev.clientX-rc.left)/rc.width, sy=(ev.clientY-rc.top)/rc.height; if(sy<.35) return;
+  const [x,y]=toWorld(sx,sy); goTo({x,y,s:clampS(H*(.3+.45*(sy-.35)/.65)),pose:"stand"}); poke();
+});
+
+/* ---------- talking with Claude ---------- */
+let sample=null, tts=null, busy=false, sound=true, idleT=null, quiet=0;
+const log=$("log");
+function bubble(who, t, zh, voiced){
+  const d=document.createElement("div"); d.className="m "+who; d.textContent=t;
+  if(voiced){ const v=document.createElement("span"); v.className="vtag"; v.textContent="语音"; d.prepend(v) }
+  if(who==="her" && t){ const b=document.createElement("button"); b.className="rp"; b.setAttribute("aria-label","再听一遍");
+    b.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>';
+    b.addEventListener("click",ev=>{ ev.stopPropagation(); speak(t, true) }); d.appendChild(b) }
+  if(zh){ const z=document.createElement("div"); z.className="zh"; z.textContent=zh; z.hidden=true; d.appendChild(z); d.title="点一下看中文"; d.addEventListener("click",()=>z.hidden=!z.hidden) }
+  log.appendChild(d); log.scrollTop=log.scrollHeight; if(G && who==="her") gLine(t, zh, d); return d;
+}
+function renderLog(){ let div=false; S.log.slice(-24).forEach(l=>{ if(l.who==="touch") return;
+  if(l.off && !div){ div=true; const d=document.createElement("div"); d.className="away"; d.textContent="你不在的时候"; log.appendChild(d) }
+  const b=bubble(l.who==="me"?"me":"her", l.t, l.zh, l.v); if(l.off){ const sm=document.createElement("small"); sm.style.cssText="display:block;opacity:.45;font-size:11px;margin-top:3px"; sm.textContent=when(l.off); b.appendChild(sm) } }) }
+function note(t){ const d=document.createElement("div"); d.className="sys"; d.textContent=t; log.appendChild(d); log.scrollTop=log.scrollHeight }
+const VOICE = {def:{voice:"rounded",rate:.94}, a:{voice:"airy",rate:1.08}, b:{voice:"glassy",rate:1.04}, alicia:{voice:"buttery",rate:.95}};
+let lastInput="text"; // she answers the way you talk to her: voice gets voice, typing gets text
+function speak(en, force){
+  if(!(force || (sound && lastInput==="voice")) || !tts || !en){ av.talk=true; setTimeout(()=>av.talk=false, Math.min(6000, 60*(en||"").length)); return Promise.resolve() }
+  av.talk=true; hearPause(true);
+  return tts.speak(en,{...(VOICE[curModel]||{voice:"airy"}),language:"en"}).catch(()=>{}).finally(()=>{ av.talk=false; hearPause(false) });
+}
+function say(en, zh){ bubble("her", en, zh); speak(en) }
+function prompt(trigger, seeing){
+  const c=S.char;
+  const log=S.log.slice(-12).map(l=>l.who==="touch"?"["+l.t+"]":(l.who==="me"?"User: ":c.name+": ")+l.t).join("\n")||"(nothing yet — you just arrived)";
+  const n=S.n||0, cpOk = n-(S.cpAt??-99) >= 8, ticOk = n-(S.ticAt??-99) >= 4;
+  const who = c.voice ? `You are ${c.name}, ${c.age}, an anime-style girl: ${c.persona}.
+Your life: ${c.life}
+How you talk: ${c.voice}
+Likes: ${c.likes}. Dislikes: ${c.dislikes}.
+Quirks: ${c.quirks}.
+How you warm up to people: ${c.warm}
+Your catchphrase is "${c.catch}" and your little verbal habit is "${c.tic}". Real people don't say their catchphrase every line — it slips out now and then when it truly fits. ${cpOk ? "You MAY use the catchphrase this time, only if it fits naturally." : "Do NOT use the catchphrase this time."} ${ticOk ? "The verbal habit is allowed if natural." : "Do NOT use the verbal habit this time."}
+Your personality should show through what you notice, care about, joke about and refuse — not through repeating signature words.
+${lifeBlock()}
+${heartBlock()}`
+    : `You are ${c.name}, a ${c.age}-year-old anime-style girl, ${c.persona}. ${c.life}. You like ${c.likes} and dislike ${c.dislikes}. Catchphrase "${c.catch}" — ${cpOk?"may be used if natural":"not this time"}.`;
+  return `${who}
+You are visiting the user's room through their phone camera (AR). You are your own person: you have moods and opinions, you are curious about the user, and you don't flatter. Closeness to the user: ${S.close}/100 (${tier(S.close)}).
+Things you remember about the user: ${S.mem.slice(-10).join("; ")||"nothing yet"}.
+Recent conversation:
+${log}
+
+Now: ${trigger}
+
+${seeing ? "The image is exactly what the phone camera view shows right now. Find furniture in it:" : mode ? `The camera is on but the view hasn't changed since you last looked, so no new image this turn. Furniture you already know (index: type): ${objs.map((o,i)=>i+": "+o.type).join(", ")||"none"}. Use those indexes for target and return objects as []. (When there IS an image, find furniture:` : "Your camera view is off right now, so you can't see the room: return objects as [] and action as stay or wave, and just talk. You can be curious about what the room looks like. (When there IS an image, find furniture:"} bed, chair, sofa, table (a desk counts as table). For each give, as fractions of the image width and height (0..1, origin top-left):
+- box: tight box [x0,y0,x1,y1];
+- seat: [x,y] the exact spot where a person's hips would rest — middle of the seat cushion for a chair or sofa (pick a free, uncovered spot), on top of the mattress near its front edge for a bed, the near front edge of the top surface for a table/desk;
+- floor: [x,y] the point on the floor directly below that seat spot, where the object's front meets the floor (it is lower in the image than seat);
+- cm: the real height of that seat/top surface above the floor in centimetres (typical: chair 45, sofa 42, bed 50, desk 74 — adjust for what you see).
+Be precise with seat and floor: they decide exactly where she sits and how big she looks. List at most 6, most obvious first; none if there are none.${seeing?"":")"}
+Then decide, as yourself, whether to engage with anything. Your real-world presence should feel selective, like a real guest: most turns you touch nothing ("stay"), or only "look" at / "point" at one thing. Physically use an object only when it fits your personality, your current mood and how close you are to the user — reserved when you barely know them, more casual and playful when close. Don't repeat recent actions (${(S.acts||[]).join(", ")||"none yet"}).
+Actions by object — table: look, point, lean (forearms on it), chin (lean, chin on hands), knock (tap it), sit_on (sit on its edge, legs dangling); chair: look, sit, sit_cross (legs crossed), sit_hug (hug knees); sofa: look, sit, sit_cross, sit_hug, lie; bed: look, point, sit_edge, sit_hug, lie. Also "wave" or "stay" without an object.
+Show that you notice the user's real life: sometimes mention a specific thing you see (what's on the desk, an unmade bed, a mug, clothes), with an opinion or a question — but not every time.
+Speak casual, natural spoken English. Length: ${(LIFE[curModel]||{}).talk||"1–2 short sentences"} Never repeat earlier lines. If the user writes in Chinese or seems stuck, keep the English simple.
+${semBlock()}
+Reply with ONLY this JSON:
+{"say":"","zh":"(natural Chinese translation of say)","mood":"happy|relaxed|sad|angry|surprised|neutral","action":"stay|wave|look|point|lean|chin|knock|sit_on|sit|sit_cross|sit_hug|sit_edge|lie","target":-1,"closeness_delta":0,"remember":"","flutter":false,"flutter_why":"","couple":false,"moment":"","objects":[{"type":"bed|chair|sofa|table","box":[0,0,0,0],"seat":[0,0],"floor":[0,0],"cm":45}]}
+Write "say" first.
+target is the index in objects, or -1. closeness_delta is -3..3, usually 0 or 1. remember is a short new fact about the user, or "". flutter is true only if something the user just did or said genuinely made your heart skip (rare; never because they asked you to), with flutter_why = the reason in short natural Chinese from your point of view. couple is true only when you accept a confession or ask them out yourself.`;
+}
+function parse(r){
+  if(r && typeof r==="object" && !r.text) return r;
+  const t = typeof r==="string"?r:(r?.text||""); const m=t.match(/\{[\s\S]*\}/); return m?JSON.parse(m[0]):null;
+}
+let lastSig=null, imgAge=99;
+const LOOKY=/\b(look|see|room|bed|desk|table|chair|sofa|couch|here|this|that|wear|wearing)\b|看|房间|床|桌|椅|沙发|这|那|穿/i;
+function viewChanged(sig){ if(!lastSig||!sig) return true; let d=0; for(let i=0;i<sig.length;i++) d+=Math.abs(sig[i]-lastSig[i]); return d/sig.length > 18 }
+function jsonStr(text, key){ const m=text.match(new RegExp('"'+key+'"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"')); if(!m) return null; try{ return JSON.parse('"'+m[1]+'"') }catch(e){ return m[1] } }
+async function ask(trigger, userText){
+  if(blocked) return;
+  if(!sample||busy) return; busy=true; clearTimeout(idleT); if(hearing) setLive();
+  const th = bubble("her",""); th.classList.add("dots"); th.style.cursor="default"; for(let i=0;i<3;i++) th.appendChild(document.createElement("span"));
+  let shown=null;
+  try{
+    let img=null;
+    if(mode){ const b=await grab(), userMsg=/^The user (says|types)/.test(trigger);
+      if(b && (!userMsg || imgAge>=4 || viewChanged(grab.sig) || LOOKY.test(trigger))){ img=b; lastSig=grab.sig; imgAge=0 } else imgAge++ }
+    const p = prompt(trigger, !!img), opts = {modelTier:"default", cache:false}; if(img) opts.images=[img];
+    opts.onText = ({text})=>{ // speak the moment her line is complete; the rest of the answer can follow
+      if(shown!==null) return; const say=jsonStr(text,"say"); if(say===null || !/"say"\s*:\s*"(?:[^"\\]|\\.)*"\s*[,}]/.test(text)) return;
+      shown=say; if(!say) return; th.remove(); const zh=jsonStr(text,"zh"); const d=bubble("her", say, null); speak(say); d._zh=zh; };
+    const r = await sample(p, opts);
+    const j = parse(r); if(!j) throw {message:"bad reply"};
+    if(img && Array.isArray(j.objects)){
+      const pt = a => Array.isArray(a)&&a.length===2 ? a.map(v=>Math.min(1,Math.max(0,+v||0))) : null;
+      objs = j.objects.filter(o=>o&&Array.isArray(o.box)&&o.box.length===4&&ZH[o.type]).map(o=>{
+        const box=o.box.map(v=>Math.min(1,Math.max(0,+v||0))), seat=pt(o.seat), floor=pt(o.floor);
+        const ok = seat && floor && floor[1]>seat[1]+.01 && Math.abs(floor[0]-seat[0])<.25; // the floor point must sit under the seat
+        return {type:o.type, box, seat: ok?seat:null, floor: ok?floor:null, cm: +o.cm||0} });
+      if(S.st) objs.forEach(o=>S.st.seen[o.type]=1);
+      drawBoxes();
+    }
+    if(j.mood) av.mood = MOODZ[j.mood] ? j.mood : "relaxed";
+    const o = objs[j.target];
+    if(j.action==="wave") av.wave=2.2;
+    else if(o && j.action && j.action!=="stay") act(o, allowed(j.action, o.type));
+    S.close = Math.max(0, Math.min(100, S.close + (Math.max(-3,Math.min(3,+j.closeness_delta||0)))));
+    if(j.remember) S.mem.push(String(j.remember).slice(0,120)), S.mem=S.mem.slice(-20);
+    heart(j); takeMoment(j.moment);
+    th.remove();
+    if(j.say){ const t=String(j.say), zh=String(j.zh||""); S.n=(S.n||0)+1;
+      const core = w => (w||"").toLowerCase().replace(/[^a-z ]/g,"").trim();
+      if(core(S.char.catch) && core(t).includes(core(S.char.catch))) S.cpAt=S.n;
+      if(core(S.char.tic) && (" "+core(t)+" ").includes(" "+core(S.char.tic)+" ")) S.ticAt=S.n;
+      S.log.push({who:"her",t,zh});
+      if(shown===null || !shown) say(t, zh);
+      else { const last=[...log.querySelectorAll(".m.her")].pop(); if(last && zh && !last.querySelector(".zh")){ const z=document.createElement("div"); z.className="zh"; z.textContent=zh; z.hidden=true; last.appendChild(z); last.addEventListener("click",()=>z.hidden=!z.hidden) } } }
+    S.log=S.log.slice(-30); save(); showWho(); checkZero();
+  }catch(e){
+    th.remove(); note(e?.code==="rate_limited" ? "（额度暂时用完了，过一会儿再试）" : e?.code==="not_granted" ? "（需要允许本页使用 Claude）" : e?.code==="no_key" ? "（还没设置 AI：点右上角齿轮）" : e?.code==="bad_key" ? "（AI 密钥不对，点右上角齿轮检查一下）" : "（她没反应过来，再试一次）");
+  }finally{ busy=false; gLineThinking(false); poke(); if(hearing) setLive(); achCheck() }
+}
+function poke(){ // she may do something on her own when it's quiet — how often depends on who she is
+  clearTimeout(idleT);
+  const L=LIFE[curModel]||{chat:.7}, maxQ=Math.max(1,Math.round(5*L.chat*(.6+S.close/100)));
+  if(quiet>=maxQ||blocked) return;
+  idleT=setTimeout(()=>{ if(document.hidden||busy||G) return poke(); quiet++;
+    if(Math.random() > L.chat*(.5+S.close/100)) return poke(); // most of the time a quiet person just… stays quiet (no call made)
+    ask("Nobody has said anything for a while. Do something on your own if you feel like it: move somewhere, comment on something you see, ask the user something about themselves, or say something about your own day. If you'd rather stay quiet, leave say empty.") }, (45000+Math.random()*30000)/Math.max(.35,(LIFE[curModel]||{chat:.7}).chat));
+}
+$("row").addEventListener("submit",ev=>{
+  ev.preventDefault(); const t=$("msg").value.trim(); if(!t||busy) return;
+  $("msg").value=""; send(t, false);
+});
+function send(t, voiced){
+  noteMsg(t);
+  quiet=0; lastInput = voiced ? "voice" : "text"; S.unanswered=false;
+  S.log.push({who:"me",t,v:voiced?1:0}); save(); bubble("me",t,null,voiced);
+  ask((voiced ? `The user says, out loud (voice chat — answer as natural spoken words, short): "${t}"` : `The user types: "${t}"`) + (G ? ` [${gameCtx()} Keep it short — you're mid-game.]` : ""));
+}
+
+/* ---------- live voice chat: talk to her and she talks back ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null, hearing=false, paused=false, heard="", sendT=null, lang=(()=>{ try{ return localStorage.getItem(KEY+"-lang")||"en-US" }catch(e){ return "en-US" } })();
+function setLive(t){ $("live").textContent = t || (paused ? "她在说话…" : busy ? "她在想…" : "在听…说完停一下就会发出去") }
+function hearPause(p){ paused=p; heard=""; clearTimeout(sendT); if(hearing) setLive() }
+function startHear(){
+  if(!SR){ note("这个浏览器不支持语音识别，请用 iPhone 的 Safari 或电脑上的 Chrome。"); return }
+  rec = new SR(); rec.lang=lang; rec.continuous=true; rec.interimResults=true;
+  rec.onresult = e=>{
+    if(paused || busy) return; // don't hear her own voice
+    let fin="", part="";
+    for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) fin+=r[0].transcript; else part+=r[0].transcript }
+    if(fin) heard=(heard+" "+fin).trim();
+    setLive((heard+" "+part).trim()||null);
+    clearTimeout(sendT); sendT=setTimeout(()=>{ const t=heard.trim(); heard=""; if(t && !busy && !blocked) send(t, true); else setLive() }, part ? 1100 : 650);
+  };
+  rec.onerror = e=>{ if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"){ stopHear(); note("这里用不了麦克风。请在 iPhone 的 Safari 里打开本页并允许麦克风，或者继续打字。") } };
+  rec.onend = ()=>{ if(hearing){ try{ rec.start() }catch(e){ stopHear(); note("语音对话断开了，点麦克风继续。") } } };
+  try{ rec.start(); hearing=true; lastInput="voice"; $("mic").classList.add("on"); $("hear").hidden=false; setLive() }catch(e){ note("麦克风没能打开，再点一次试试。") }
+}
+function stopHear(){ hearing=false; clearTimeout(sendT); heard=""; try{ rec&&rec.stop() }catch(e){} $("mic").classList.remove("on"); $("hear").hidden=true }
+$("mic").addEventListener("click",()=>{ hearing ? stopHear() : startHear() });
+$("hlang").textContent = lang==="en-US" ? "EN" : "中";
+$("hlang").addEventListener("click",()=>{ lang = lang==="en-US" ? "zh-CN" : "en-US"; $("hlang").textContent = lang==="en-US"?"EN":"中";
+  try{ localStorage.setItem(KEY+"-lang",lang) }catch(e){} if(hearing){ stopHear(); startHear() } });
+$("hstop").addEventListener("click", stopHear);
+$("msg").addEventListener("focus",()=>{ if(hearing) stopHear(); lastInput="text" });
+$("scan").addEventListener("click",()=>{ quiet=0; ask("The user wants you to look around the room. Point out the furniture you notice, and maybe go somewhere.") });
+$("bx").addEventListener("click",()=>{ showBoxes=!showBoxes; $("bx").classList.toggle("on",showBoxes); drawBoxes() });
+$("snd").addEventListener("click",()=>{ sound=!sound; $("snd").classList.toggle("off",!sound); if(!sound&&tts) tts.stop() });
+/* ---------- wardrobe ---------- */
+const MODELS=[
+  {id:"def", file:"default.vrm", th:"th/def.webp", name:"长发少女", credit:"形象 © pixiv Inc. · VRM Public License 1.0"},
+  {id:"a", file:"m/a.vrm", th:"th/a.webp", name:"短发少女", credit:"形象 VRoid AvatarSample_A © pixiv Inc."},
+  {id:"b", file:"m/b.vrm", th:"th/b.webp", name:"星星猫耳", credit:"形象 VRoid AvatarSample_B © pixiv Inc."},
+  {id:"alicia", file:"m/alicia.vrm", th:"th/alicia.webp", name:"Alicia", credit:"形象 Alicia Solid © DWANGO Co., Ltd."}
+];
+function renderModels(){
+  const g=$("models"); g.textContent="";
+  MODELS.forEach(m=>{ const b=document.createElement("button"); b.className="mod"+(curModel===m.id?" on":"");
+    const i=document.createElement("img"); i.src=m.th; i.alt=""; const n=document.createElement("span");
+    let ban=false; try{ ban=!!JSON.parse(localStorage.getItem(KEY+"-"+m.id)||"{}").banned }catch(e){}
+    n.textContent=m.name+(ban?" · 已拉黑":""); if(ban) i.style.filter="grayscale(1)";
+    b.append(i,n); b.addEventListener("click",()=>{ $("sheet").hidden=true; useModel(m.id) }); g.appendChild(b) });
+}
+async function useModel(id){
+  const m=MODELS.find(x=>x.id===id)||MODELS[0];
+  showLoad(m.id);
+  try{ const b=await fetchWithProgress(m.file); b.id=m.id; await loadVRM(b); switchPerson(m.id); await ready(3500) }
+  catch(e){ note("形象加载失败："+(e.message||e)); hideLoad() }
+}
+function switchPerson(id){ // a different look is a different girl, with her own history with you
+  if(id===curModel) return;
+  if(G) exitGame(true);
+  save(); curModel=id; try{ localStorage.setItem(KEY+"-model",id) }catch(e){}
+  S=loadS(id); objs=[]; drawBoxes(); av.mood="relaxed"; quiet=0; cold=false;
+  if(S.banned){ showBlocked(); return } if(blocked) unblockUI();
+  $("meet").textContent = meetText(); showWho();
+  if($("app").classList.contains("in")){
+    log.textContent=""; renderLog();
+    if(sample) arrive2();
+  } else { greet=greetList(); gi=0; clearTimeout(introT); cycle() }
+}
+$("imp").addEventListener("click",()=>{ renderModels(); $("sheet").hidden=false });
+$("pickb").addEventListener("click",()=>{ renderModels(); $("sheet").hidden=false });
+$("shut").addEventListener("click",()=>$("sheet").hidden=true);
+$("sheet").addEventListener("click",ev=>{ if(ev.target.id==="sheet") $("sheet").hidden=true });
+$("own").addEventListener("click",()=>{ $("sheet").hidden=true; $("vrmf").click() });
+$("vrmf").addEventListener("change",async ev=>{
+  const f=ev.target.files[0]; if(!f) return;
+  showLoad("own");
+  ev.target.value="";
+  try{ const b=await f.arrayBuffer(); b.custom=true; await loadVRM(b); idbSet("vrm",b); switchPerson("own"); await ready(3500) }
+  catch(e){ note("这个文件读不出来："+(e.message||e)); hideLoad() }
+});
+
+/* ---------- loading orb: something to play with while she gets ready ---------- */
+const TEASE = {
+  def:[["Sora 在给植物浇水…","Sora is watering her plants…"],["Sora 在挑一张唱片…","Sora is picking a record…"],["Sora 把耳机摘下来了。","Sora took her headphones off."]],
+  a:[["Mio 在整理头发…","Mio is fixing her hair…"],["Mio 在给你打包零食…","Mio is packing you a snack…"],["Mio 说：马上马上！","Mio says: almost ready!"]],
+  b:[["Kira 说再打完这一局…","Kira says: one more round…"],["Kira 假装一点都不紧张。","Kira is pretending she isn't nervous."],["Kira 在找她的耳机。","Kira is looking for her headset."]],
+  alicia:[["Alicia 在泡红茶…","Alicia is brewing tea…"],["Alicia 在翻她的单词本…","Alicia is checking her word notebook…"],["Alicia 在整理裙摆。","Alicia is smoothing her dress."]],
+  own:[["她在准备…","She's getting ready…"],["马上就好…","Almost there…"]]
+};
+const DOTS=24, ring=$("ring");
+for(let i=0;i<DOTS;i++){ const d=document.createElement("i"); d.style.transform=`rotate(${i/DOTS}turn) translate(58px)`; d.style.setProperty("--a",(i/DOTS)+"turn"); ring.appendChild(d) }
+let capT=null, capI=0;
+function setProgress(f){ const n=Math.round(Math.max(0,Math.min(1,f))*DOTS); [...ring.children].forEach((d,i)=>d.classList.toggle("lit",i<n)) }
+function showLoad(id){
+  setProgress(0); $("load").hidden=false; $("app").classList.add("loading");
+  const list=TEASE[id]||TEASE.own; capI=0; clearInterval(capT);
+  const cap=()=>{ const [zh,en]=list[capI++%list.length]; const c=$("lcap"); c.style.opacity=0;
+    setTimeout(()=>{ c.textContent=zh; const sm=document.createElement("small"); sm.textContent=capI===1?"点点这个小球":en; c.appendChild(sm); c.style.opacity=1 },300) };
+  cap(); capT=setInterval(cap,3200);
+}
+/* when she's ready the orb stays to play with; you decide when to call her out (or she comes out on her own once you stop) */
+let readyRes=null, lastPlay=0, autoT=null;
+function ready(autoMs){
+  setProgress(1); clearInterval(capT); $("load").classList.add("ready");
+  const c=$("lcap"); c.textContent="她准备好了"; const sm=document.createElement("small"); sm.textContent="把小球往上甩，或点下面叫她出来"; c.appendChild(sm);
+  $("summon").hidden=false;
+  return new Promise(res=>{ readyRes=res; armAuto(autoMs) });
+}
+function armAuto(ms){ clearTimeout(autoT); autoT=setTimeout(()=>{ if(Date.now()-lastPlay<3500) return armAuto(2000); summon() }, ms) }
+function summon(){
+  if(!readyRes) return; clearTimeout(autoT); const r=readyRes; readyRes=null;
+  sfx("summon");
+  $("load").classList.add("burst"); $("summon").hidden=true; keepTune(); tapRec=[]; if(musicOn) setTimeout(startBgm, 900);
+  setTimeout(()=>{ $("load").hidden=true; $("load").classList.remove("ready","burst"); $("app").classList.remove("loading"); av.wave=2.2; av.mood="happy"; r() },750);
+}
+$("summon").addEventListener("click", summon);
+$("other").addEventListener("click",()=>{ renderModels(); $("sheet").hidden=false });
+$("restart").addEventListener("click",()=>{ // start over with her: everything between you is gone
+  try{ localStorage.removeItem(KEY+"-"+(curModel||"def")) }catch(e){}
+  S=loadS(curModel||"def"); unblockUI(); cold=false;
+  $("app").classList.remove("in"); log.textContent="";
+  av.walking=false; av.pose="stand"; av.mood="relaxed"; av.x=av.tx=0; av.y=av.ty=-H*.27; av.s=av.ts=H*.5; av.wave=2;
+  greet=greetList(); gi=0; $("meet").textContent=meetText(); showWho(); clearTimeout(introT); cycle();
+});
+$("reenter").addEventListener("click",()=>{ // come back in: she's back, but she remembers
+  unblockUI();
+  $("app").classList.remove("in"); log.textContent="";
+  av.walking=false; av.pose="stand"; av.mood="angry"; av.x=av.tx=0; av.y=av.ty=-H*.27; av.s=av.ts=H*.5;
+  cold=true; av.wave=0;
+  greet=[["…Oh. It's you.","……哦，是你啊。"],["Hands to yourself this time.","这次管好你的手。"],["I haven't forgiven you, you know.","我还没原谅你哦。"]]; gi=0;
+  $("meet").textContent=meetText(); clearTimeout(introT); cycle();
+});
+function hideLoad(){ setProgress(1); clearInterval(capT); setTimeout(()=>{ $("load").hidden=true; $("app").classList.remove("loading") },350) }
+/* the orb is a little round instrument: each side has its own fixed note, the middle has its own sound */
+const SIDE_NOTES=[0,2,4,7,9,12,14,16]; // 8 sides, clockwise from the top, as steps above her root note
+function sideOf(e){
+  const r=$("orbw").getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2, dx=e.clientX-cx, dy=e.clientY-cy;
+  if(Math.hypot(dx,dy) < r.width*.16){ sfx("core"); recordTap(-12); return }
+  const ang=(Math.atan2(dx,-dy)/(2*Math.PI)+1)%1, side=Math.round(ang*8)%8;
+  sfx("side", side); recordTap(SIDE_NOTES[side]);
+  const dots=[...ring.children], per=DOTS/8; // light up that side for a moment
+  for(let k=-1;k<=1;k++){ const d=dots[(side*per+k+DOTS)%DOTS]; d.classList.add("hit"); setTimeout(()=>d.classList.remove("hit"),350) }
+}
+{ // drag it, flick it, tap it
+  const w=$("orbw"); let sx=0, sy=0, moved=false, down=false;
+  w.addEventListener("pointerdown",e=>{ lastPlay=Date.now(); down=true; sideOf(e); moved=false; sx=e.clientX; sy=e.clientY; w.classList.add("drag"); w.setPointerCapture(e.pointerId) });
+  let lastDy=0;
+  w.addEventListener("pointermove",e=>{ if(!down) return; lastPlay=Date.now(); const dx=e.clientX-sx, dy=e.clientY-sy; lastDy=dy; if(Math.hypot(dx,dy)>6) moved=true;
+    const k=.55; w.style.transform=`translate(${dx*k}px,${dy*k}px) scale(${1+Math.min(.15,Math.hypot(dx,dy)/900)})` });
+  const up=()=>{ if(!down) return; down=false; w.classList.remove("drag"); w.style.transform=""; lastPlay=Date.now();
+    if(readyRes && moved && lastDy<-80){ lastDy=0; summon(); return } lastDy=0;
+    const o=$("orb"); o.classList.remove("pop"); void o.offsetWidth; o.classList.add("pop"); if(moved) sfx("fling");
+    [...ring.children].forEach((d,i)=>{ const t=d.style.transform; d.style.transform=`rotate(${i/DOTS}turn) translate(${70+Math.random()*34}px)`; setTimeout(()=>d.style.transform=t,160) }) };
+  w.addEventListener("pointerup",up); w.addEventListener("pointercancel",up);
+}
+
+/* ---------- music: the tune you tapped on the orb becomes the background music ---------- */
+let actx=null, bgmBus=null, musicOn=true, bgmT=null, tune=null, tapRec=[];
+try{ musicOn = localStorage.getItem(KEY+"-music")!=="0"; tune = JSON.parse(localStorage.getItem(KEY+"-tune")||"null") }catch(e){}
+function audio(){
+  if(!actx){ try{ actx=new (window.AudioContext||window.webkitAudioContext)(); bgmBus=actx.createGain(); bgmBus.gain.value=0;
+    const dl=actx.createDelay(1), fb=actx.createGain(), wet=actx.createGain(); dl.delayTime.value=.54; fb.gain.value=.32; wet.gain.value=.35;
+    bgmBus.connect(actx.destination); bgmBus.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(actx.destination) }catch(e){ return null } }
+  if(actx.state==="suspended") actx.resume(); return actx;
+}
+const STEP=.36; // seconds per step (about 84 bpm, eighth notes)
+function recordTap(n){ tapRec.push({n, t:performance.now()}); if(tapRec.length>32) tapRec.shift() }
+function keepTune(){ // turn what you tapped into a loop
+  if(tapRec.length<3) return;
+  const t0=tapRec[0].t; let notes=tapRec.map(x=>({n:x.n, s:Math.round((x.t-t0)/1000/STEP)}));
+  notes=notes.filter((x,i,a)=>x.s<32 && !(i&&a[i-1].s===x.s));
+  const len=Math.max(8, Math.ceil((notes[notes.length-1].s+1)/8)*8);
+  tune={notes,len}; try{ localStorage.setItem(KEY+"-tune",JSON.stringify(tune)) }catch(e){}
+}
+function bgmNote(f, at, len, vol, wave){
+  const o=actx.createOscillator(), g=actx.createGain(); o.type=wave==="bell"?"sine":wave==="square"?"triangle":wave; o.frequency.value=f;
+  g.gain.setValueAtTime(0,at); g.gain.linearRampToValueAtTime(vol,at+.02); g.gain.exponentialRampToValueAtTime(.0008,at+len);
+  o.connect(g).connect(bgmBus); o.start(at); o.stop(at+len+.05);
+}
+function startBgm(){
+  const a=audio(); if(!a||bgmT) return;
+  let next=a.currentTime+.1, step=0;
+  bgmT=setInterval(()=>{
+    const M=MOTIF[curModel]||MOTIF.own, T=tune||{notes:M.n.map((m,i)=>({n:m-M.n[0], s:i*2})), len:16};
+    while(next < a.currentTime+.5){
+      const k=step%T.len;
+      if(k%8===0){ [-24,-17,-12].forEach((d,i)=>bgmNote(hz(M.n[0]+d+((Math.floor(step/T.len)%2)&&i===2?-3:0)), next, STEP*8.2, .08, "sine")) } // soft pad, changes every loop
+      T.notes.forEach(x=>{ if(x.s===k) bgmNote(hz(M.n[0]+x.n), next, STEP*3.2, .2, M.w) });
+      next+=STEP; step++;
+    }
+  }, 120);
+}
+function stopBgm(){ clearInterval(bgmT); bgmT=null }
+function duck(dt){ // music sits under her voice
+  if(!bgmBus) return; const target = musicOn ? (av.talk ? .14 : mode ? .26 : .48) : 0;
+  bgmBus.gain.value += (target-bgmBus.gain.value)*Math.min(1,dt*3);
+}
+$("mus").classList.toggle("off",!musicOn);
+$("mus").addEventListener("click",()=>{
+  musicOn=!musicOn; if(!musicOn) setTimeout(stopBgm,800); if(musicOn){ startBgm(); note(tune ? "♪ 背景音乐是你在开场敲出来的旋律" : "♪ 背景音乐：她的小旋律（在开场敲小球就能换成你的）") }
+  $("mus").classList.toggle("off",!musicOn); try{ localStorage.setItem(KEY+"-music",musicOn?"1":"0") }catch(e){}
+});
+/* sound design: every action has its own sound. Tapping the orb plays her own little theme, one note per tap. */
+const MOTIF = { // MIDI notes + timbre, one per girl
+  def:{n:[69,72,74,76,74,72,69,67], w:"sine"}, a:{n:[72,76,79,84,79,76,77,79], w:"triangle"},
+  b:{n:[70,70,73,75,77,75,73,70], w:"square"}, alicia:{n:[67,71,74,79,78,74,71,74], w:"bell"}, own:{n:[72,74,76,79,81,79,76,74], w:"sine"}
+};
+let motifI=0;
+const hz = m => 440*2**((m-69)/12);
+function tone(f, at, len, vol, wave){
+  const a=actx, o=a.createOscillator(), g=a.createGain(), t=a.currentTime+(at||0);
+  o.type = wave==="bell"?"sine":wave; o.frequency.value=f;
+  const v = wave==="square"? vol*.35 : vol;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+.008); g.gain.exponentialRampToValueAtTime(.0008,t+len);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t+len+.05);
+  if(wave==="bell") tone(f*2, at, len*.6, vol*.35, "sine");
+}
+function sfx(kind){
+  const a=audio(); if(!a) return; const M=MOTIF[curModel]||MOTIF.own;
+  if(kind==="side"){ tone(hz(M.n[0]+SIDE_NOTES[arguments[1]]), 0, .9, .16, M.w) }
+  else if(kind==="core"){ tone(hz(M.n[0]-12), 0, 1.2, .2, "sine"); tone(hz(M.n[0]-5), .02, 1, .08, "sine") }
+  else if(kind==="fling"){ tone(hz(M.n[motifI%M.n.length]), 0, .5, .12, M.w); tone(hz(M.n[motifI%M.n.length]+12), .07, .6, .09, M.w); motifI++ }
+  else if(kind==="grab"){ // soft swish
+    const len=.25, b=a.createBuffer(1, a.sampleRate*len, a.sampleRate), d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/d.length);
+    const src=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain(); src.buffer=b; f.type="bandpass"; f.Q.value=1.2;
+    f.frequency.setValueAtTime(600,a.currentTime); f.frequency.exponentialRampToValueAtTime(2400,a.currentTime+len); g.gain.value=.05;
+    src.connect(f).connect(g).connect(a.destination); src.start() }
+  else if(kind==="summon"){ [0,2,4,7].forEach((k,i)=>tone(hz(M.n[0]+[0,4,7,12][i]), i*.085, 1.1, .13, M.w)) }
+  else if(kind==="pat"){ tone(hz(84),0,.35,.08,"sine"); tone(hz(88),.06,.45,.07,"sine") }        // head: little sparkle
+  else if(kind==="nope"){ tone(hz(62),0,.22,.1,"triangle"); tone(hz(58),.11,.3,.09,"triangle") } // boundary: two falling notes
+  else if(kind==="huff"){ tone(hz(50),0,.18,.08,"square"); tone(hz(50),.14,.18,.08,"square") }    // annoyed
+  else if(kind==="soft"){ tone(hz(76),0,.3,.06,"sine") }                                          // arm: a light touch
+}
+addEventListener("pointerdown",()=>audio(),{capture:true});
+
+/* ---------- touch: tap her and she reacts, in her own way (no network needed) ---------- */
+const TOUCH = {
+  def:{
+    head:[[["…Did you just pat me?","……你刚刚是在摸我的头吗？"],["Hm. That was unexpected.","嗯。有点意外。"]],[["I'm not a cat. …Keep going, though.","我又不是猫。……不过，继续吧。"],["You're lucky I'm in a good mood.","算你运气好，我今天心情不错。"]],[["Mm. That's nice.","嗯，这样挺好的。"],["You always do that when I'm quiet.","我一安静你就这样。"]]],
+    arm:[[["Can I help you?","有什么事吗？"],["That's my arm.","那是我的胳膊。"]],[["Need something?","需要什么吗？"],["You poke like a woodpecker.","你戳人像啄木鸟。"]],[["Hm? I'm here.","嗯？我在呢。"],["Want to hold hands or just poke?","是想牵手，还是只想戳戳？"]]],
+    body:[[["Personal space. Please.","请保持一点距离。"],["Let's not.","还是别了。"]],[["Hey. Boundaries.","喂，注意分寸。"],["That's a no.","这个不行。"]],[["Careful. I'm ticklish there, and I bite.","小心点，那里我怕痒，而且我会咬人。"],["Not there, silly.","别碰那里，笨蛋。"]]],
+    leg:[[["…Please don't.","……请别这样。"],["I'll leave if you keep doing that.","你再这样我就走了。"]],[["Okay, that's enough.","好了，够了。"],["My legs are off-limits.","腿不能碰。"]],[["Hey. Not the legs.","喂，别碰腿。"],["You're testing me, aren't you.","你是在试探我吧。"]]],
+    spam:[["Are you done?","你戳够了没？"],["I'm going to start charging per poke.","我要开始按次收费了。"]]},
+  a:{
+    head:[[["Oh! Um— hi? Ehehe…","啊！呃——你好？嘿嘿……"],["W-what was that for?","这、这是干嘛呀？"]],[["Ehehe, that tickles!","嘿嘿，好痒！"],["Are you praising me? I'll take it!","你在夸我吗？我收下啦！"]],[["More, please~","再摸一下嘛~"],["You're so gentle. Did you eat today?","你好温柔……今天吃饭了没？"]]],
+    arm:[[["Oh, sorry! Was I in the way?","啊，抱歉！我挡到你了吗？"],["Yes? Do you need help?","嗯？需要帮忙吗？"]],[["Hi hi! What's up?","嗨嗨！怎么啦？"],["Wanna arm-wrestle? I'll lose, probably.","要掰手腕吗？我大概会输。"]],[["Hand, please. Mine's cold.","手给我，我的手好冰。"],["Hehe, you found my arm.","嘿嘿，被你找到胳膊了。"]]],
+    body:[[["Eek! Um, that's— please don't!","呀！那个——请不要这样！"],["S-sorry, I'm not comfortable with that.","对、对不起，我不太舒服。"]],[["Hey! Nurse's orders: hands off!","喂！护士命令：手拿开！"],["That's not okay, you know.","这样不太好哦。"]],[["Wahh, that tickles! Stop it!","哇，好痒！别闹啦！"],["Behave, or no snacks for you.","老实点，不然没零食吃。"]]],
+    leg:[[["Ah— please don't touch there.","啊——请别碰那里。"],["Um… I'll step back a bit.","呃……我往后退一点。"]],[["No legs! Rules are rules.","不能碰腿！规矩就是规矩。"],["Hey, I'm serious. Stop.","喂，我是认真的，停下。"]],[["Wait wait— not the legs!","等等等等——别碰腿！"],["You're impossible, you know that?","你真是拿你没办法。"]]],
+    spam:[["Okay, I'm getting dizzy now!","好啦，我被你戳晕了！"],["Is this a new game? I don't like it.","这是新游戏吗？我不喜欢。"]]},
+  b:{
+    head:[[["Uh. Who said you could do that?","呃，谁准你这样了？"],["Don't. I'm not a pet.","别。我又不是宠物。"]],[["Pat me once more and I'm charging you.","再拍一次我就收费了。"],["…Fine. One more.","……行吧，再一次。"]],[["…You can keep doing that. Don't tell anyone.","……你可以继续。别告诉别人。"],["Ugh. Okay. That's nice. Whatever.","啧。好吧，挺舒服的。随便啦。"]]],
+    arm:[[["Hands off, rookie.","手拿开，菜鸟。"],["You wanna fight?","想打一架？"]],[["Wanna 1v1 or something?","想单挑吗？"],["That's my aiming arm. Careful.","那是我的瞄准手，小心点。"]],[["You poke like you play. Badly. lol","你戳人跟打游戏一样，菜。哈哈"],["High five or nothing.","要么击掌，要么免谈。"]]],
+    body:[[["Try that again and you're blocked.","再来一次就拉黑你。"],["Nope. Not happening.","不行，没门。"]],[["Hey. Line. Crossed.","喂，越线了。"],["Keep your hands to yourself.","管好你的手。"]],[["Bold move. Still no.","胆子挺大，但还是不行。"],["Don't make it weird.","别搞得这么奇怪。"]]],
+    leg:[[["Excuse me?","你说什么？"],["Back off.","退后。"]],[["Legs are a no. Got it?","腿不能碰，懂？"],["I will kick you. Literally.","我会踢你的，字面意思。"]],[["Nice try. Denied.","想得美。驳回。"],["You're lucky I like you.","算你运气好，我还挺喜欢你的。"]]],
+    spam:[["Spam pinging me? Skill issue.","狂戳我？菜就多练。"],["Okay, you're muted.","好了，你被禁言了。"]]},
+  alicia:{
+    head:[[["Oh my! Is that a custom here?","哎呀！这是这里的习俗吗？"],["I… wasn't expecting that.","我……没想到会这样。"]],[["My grandmother used to do that.","我奶奶以前也这样摸我。"],["That's rather sweet of you.","你还挺贴心的。"]],[["How lovely. Again, perhaps?","真好。也许……再来一次？"],["You make me feel at home.","你让我有回家的感觉。"]]],
+    arm:[[["Oh! Good evening?","哦！晚上好？"],["May I help you with something?","有什么我能帮你的吗？"]],[["Would you like to dance? I'm joking. Mostly.","想跳支舞吗？开玩笑的。大概。"],["Yes? I'm listening.","嗯？我在听。"]],[["Shall we walk together?","要一起走走吗？"],["Your hand is warm.","你的手好暖。"]]],
+    body:[[["I'm afraid that's not appropriate.","这恐怕不太合适。"],["Please, let's be proper.","请注意礼节。"]],[["That's rather forward of you.","你有点太冒失了。"],["I'd prefer you didn't.","我希望你别这样。"]],[["Oh my. Behave yourself.","哎呀，规矩一点。"],["Even friends have manners.","朋友之间也要有礼貌。"]]],
+    leg:[[["Excuse me! That is not polite.","失礼了！这样很不礼貌。"],["Please don't.","请不要这样。"]],[["In my town, that would cause a scandal.","在我们镇上，这可是要闹出丑闻的。"],["I'll step away now.","我先退开一点。"]],[["You're impossible. Stop.","你真是的。停下。"],["Not my legs, please.","请别碰我的腿。"]]],
+    spam:[["Is this some sort of game? I don't know the rules.","这是什么游戏吗？我不懂规则。"],["Please. That's quite enough.","拜托，已经够了。"]]},
+  gen:{
+    head:[[["Oh! Hi.","哦！你好。"],["That's a surprise.","真意外。"]],[["Hehe, okay.","嘿嘿，好吧。"],["That's nice.","挺好的。"]],[["Mm, more?","嗯，再来？"],["I like that.","我喜欢这样。"]]],
+    arm:[[["Yes?","嗯？"],["Need something?","需要什么吗？"]],[["Hi!","嗨！"],["What's up?","怎么啦？"]],[["Hold my hand?","牵我的手？"],["I'm here.","我在呢。"]]],
+    body:[[["Please don't.","请不要这样。"],["Personal space!","保持距离！"]],[["Hey, boundaries.","喂，有分寸点。"],["Not okay.","这样不行。"]],[["Behave!","老实点！"],["Not there.","别碰那里。"]]],
+    leg:[[["Please don't.","请不要这样。"],["I'll step back.","我退后一点。"]],[["No legs.","不能碰腿。"],["Stop that.","停下。"]],[["Hey! Not the legs.","喂！别碰腿。"],["Seriously.","我是认真的。"]]],
+    spam:[["Okay, that's enough.","好了，够了。"],["Stop poking me!","别戳我了！"]]}
+};
+const PARTS = {head:["head","neck"], arm:["leftUpperArm","rightUpperArm","leftLowerArm","rightLowerArm","leftHand","rightHand"], body:["chest","upperChest","spine","hips"], leg:["leftUpperLeg","rightUpperLeg","leftLowerLeg","rightLowerLeg","leftFoot","rightFoot"]};
+const PARTZ = {head:"摸了摸她的头", arm:"碰了碰她的手臂", body:"碰了她的身体", leg:"碰了她的腿"};
+let pokes=[], lastLine="", lastDrop=0, lastLift=0, swallow=false;
+function hitPart(cx, cy){
+  if(!vrm || $("app").classList.contains("loading")) return null;
+  const rc=stage.getBoundingClientRect(), v=new THREE.Vector3(); let best=null, bd=1e9;
+  const pxPerUnit = rc.height/H, sPx = av.s*pxPerUnit;
+  for(const part in PARTS) for(const b of PARTS[part]){
+    const n=vrm.humanoid.getRawBoneNode(b); if(!n) continue;
+    n.getWorldPosition(v); v.project(cam);
+    const x=rc.left+(v.x+1)/2*rc.width, y=rc.top+(1-v.y)/2*rc.height;
+    const r = sPx*(part==="head"?.13:.085), d=Math.hypot(cx-x, cy-y)/r;
+    if(d<1 && d<bd){ bd=d; best=part }
+  }
+  return best;
+}
+/* once, twice — not three times. Keep touching where she said no and she leaves and blocks you until you come back in. */
+const LEAVE = {
+  def:{warn:["I said no. Once more and I'm gone.","我说了不行。再来一次我就走。"], go:["I'm done. Bye.","我受够了。再见。"]},
+  a:{warn:["I'm serious now. Last warning!","我是认真的。最后一次警告！"], go:["I… I don't want to talk to you right now.","我……现在不想跟你说话。"]},
+  b:{warn:["Strike two. There won't be a third.","第二次了。没有第三次。"], go:["Blocked. Don't @ me.","拉黑了。别来烦我。"]},
+  alicia:{warn:["Please. I won't ask again.","拜托你。我不会再说第二遍。"], go:["I think I should leave. Goodbye.","我想我该走了。再见。"]},
+  gen:{warn:["Last warning.","最后一次警告。"], go:["I'm leaving.","我走了。"]}
+};
+let strikes=0, lastSpamStrike=0, blocked=false, cold=false;
+function leave(line){
+  blocked=true; clearTimeout(introT); clearTimeout(idleT); quiet=99;
+  av.mood="angry"; av.react=null; av.wave=0;
+  const dir = av.x>=0 ? 1 : -1; goTo({x:dir*(W/2+av.s*.6), y:av.y, s:av.s, pose:"stand"});
+  S.close=Math.max(0,S.close-5); S.offended=true; if(S.close<=0) S.banned=true;
+  S.mem.push("The user kept touching me where I told them not to, after two warnings. I left and blocked them."); S.mem=S.mem.slice(-20);
+  S.log.push({who:"touch", t:"You left and blocked the user for touching you where you said no, three times."}); save();
+  if($("app").classList.contains("in")){ note("你一直碰她不喜欢的地方"); say(line[0], line[1]) }
+  else { $("sayen").textContent=line[0]; $("sayzh").textContent=line[1]; $("say").classList.remove("out") }
+  setTimeout(()=>showBlocked(), 2600);
+}
+function showBlocked(){
+  if(G) exitGame(true);
+  blocked=true; clearTimeout(introT); clearTimeout(idleT);
+  root.visible=false; shadow.visible=false; $("say").classList.add("out");
+  const ban=!!S.banned;
+  $("bname").textContent = S.char.name + (ban ? " 永久拉黑了你" : " 把你拉黑了");
+  $("bsub").textContent = ban ? "好感已经降到 0，她不会再出现了。除非重开：清空和她的所有记录，从陌生人重新认识。"
+                              : "重新进入还能见到她，但她不会再警告你：再碰一次她不喜欢的地方，她会直接离开。";
+  $("reenter").hidden=ban; $("restart").hidden=!ban; $("blocked").hidden=false;
+  $("msg").disabled=true; $("msg").placeholder="你已被拉黑"; $("send").disabled=true; $("go").disabled=true; showWho();
+}
+function unblockUI(){
+  blocked=false; strikes=0; pokes=[]; quiet=0;
+  $("blocked").hidden=true; root.visible=true; shadow.visible=true;
+  $("msg").disabled=false; $("msg").placeholder="跟她聊聊…（中英文都行）"; $("send").disabled=false; $("go").disabled=false;
+}
+function checkZero(){ // the AI or a touch can bring her to zero too
+  if(S.close<=0 && !S.banned && !blocked){ S.banned=true; save(); leave((LEAVE[curModel]||LEAVE.gen).go) }
+}
+function touch(part){
+  if(blocked) return;
+  const now=Date.now(); pokes=pokes.filter(t=>now-t<15000); pokes.push(now);
+  const band = S.close<25?0:S.close<55?1:2, T = TOUCH[curModel]||TOUCH.gen;
+  const spam = pokes.length>=5;
+  const pool = spam ? T.spam : T[part][band];
+  let line = pick(pool); if(line[0]===lastLine && pool.length>1) line = pool.find(l=>l[0]!==lastLine); lastLine=line[0];
+  // body language
+  const sensitive = part==="body"||part==="leg";
+  if(sensitive || (spam && now-lastSpamStrike>15000)){ if(spam) lastSpamStrike=now; strikes++ }
+  const L = LEAVE[curModel]||LEAVE.gen;
+  if(strikes>=3 || (S.offended && (sensitive||spam))){ sfx("nope"); return leave(L.go) }
+  if(strikes===2 && (sensitive||spam)) line = L.warn;
+  let type = spam ? "pout" : sensitive ? (band<2?"back":"shy") : part==="head" ? (band===0?"flinch":"tilt") : (band===0?"flinch":"shy");
+  av.react={type, t:0, side:Math.random()<.5?-1:1}; if(sensitive||spam) av.wave=0;
+  sfx(spam ? "huff" : sensitive ? (band<2?"nope":"soft") : part==="head" ? "pat" : "soft");
+  av.mood = spam ? "angry" : sensitive ? (band<2?"angry":"surprised") : (band===0?"surprised":"happy");
+  if(type==="back" && av.pose==="stand" && !av.walking) goTo({x:av.x+(av.x>0?1:-1)*av.s*.12, y:av.y+av.s*.03, s:av.s*.96, pose:"stand"});
+  // it counts, a little
+  if((spam || (sensitive && band<2)) && now-lastDrop>45000){ S.close=Math.max(0,S.close-1); lastDrop=now }
+  if(part==="head" && band>=1 && !spam && S.st){ S.st.pats++; achCheck() }
+  if(part==="head" && band>=1 && !spam && now-lastLift>120000){ S.close=Math.min(100,S.close+1); lastLift=now }
+  if(S.close<=0){ save(); S.banned=true; sfx("nope"); return leave(L.go) }
+  const what = spam ? "The user kept poking you over and over." : "The user "+({head:"patted your head",arm:"touched your arm",body:"touched your body",leg:"touched your leg"})[part]+".";
+  S.log.push({who:"touch", t:what+" You reacted: \""+line[0]+"\""}); S.log=S.log.slice(-30); save();
+  if($("app").classList.contains("in")){
+    note(spam?"你一直在戳她":"你"+PARTZ[part]); say(line[0], line[1]); showWho(); poke();
+  } else {
+    clearTimeout(introT); const el=$("say"); el.classList.add("out");
+    setTimeout(()=>{ $("sayen").textContent=line[0]; $("sayzh").textContent=line[1]; el.classList.remove("out") },200);
+    introT=setTimeout(cycle, 5000);
+  }
+}
+stage.addEventListener("pointerdown",ev=>{
+  if(ev.target.closest("button,#load,#say")) return;
+  const part=hitPart(ev.clientX, ev.clientY); if(!part) return;
+  swallow=true; ev.stopPropagation(); touch(part);
+},true);
+stage.addEventListener("click",ev=>{ if(swallow){ swallow=false; ev.stopPropagation(); ev.preventDefault() } },true);
+
+/* ---------- relationship sheet ---------- */
+const when = t => { const m=Math.round((Date.now()-t)/60000); return m<1?"刚刚":m<60?m+" 分钟前":m<1440?Math.round(m/60)+" 小时前":Math.round(m/1440)+" 天前" };
+$("who").addEventListener("click",()=>{
+  const L=LIFE[curModel];
+  $("rname").textContent=S.char.name; $("rstage").textContent="关系："+({stranger:"陌生",acquaintance:"认识",friend:"朋友","close friend":"好朋友","very close":"很亲密"})[tier(S.close)]+(sparkStage()?" · "+sparkStage():"");
+  $("rclose").textContent=S.close; $("rspark").textContent=Math.round(S.spark||0);
+  $("rlife").textContent = L ? "她现在大概在："+({"class or the studio at uni":"学校上课或在录音室","working the evening shift at the bookstore":"书店上晚班","out recording sounds around the city, or at a café":"在城里录声音或在咖啡店","at home editing audio with headphones on":"在家戴着耳机剪音频","in lectures or the skills lab":"上课或在实训室","studying in the library with classmates":"和同学在图书馆复习","working the morning shift at the café":"咖啡店早班","at home, probably on the phone with family":"在家，大概在跟家里打电话","working at the game shop":"游戏店上班","streaming":"直播中","asleep, probably":"大概在睡觉","at the arcade or doing nothing on purpose":"在街机厅或者故意发呆","at university, seminars and the library":"在学校上研讨课或泡图书馆","walking around the city discovering things":"在城里到处逛","reading to children at the library":"在图书馆给小朋友读绘本","at the host family's home, piano or writing letters":"在寄宿家庭弹琴或写信","asleep":"大概在睡觉","free time":"自由时间，做自己的事"}[lifeNow().doing]||"做自己的事") : "";
+  const ul=$("rwhy"); ul.textContent="";
+  const w=(S.sparkWhy||[]).slice().reverse();
+  if(!w.length){ const li=document.createElement("li"); li.textContent="还没有。心动要靠你自己，不是聊得多就会有。"; ul.appendChild(li) }
+  w.forEach(x=>{ const li=document.createElement("li"); li.textContent=x.why; const sm=document.createElement("small"); sm.textContent=when(x.t); li.appendChild(sm); ul.appendChild(li) });
+  showTab("rel"); $("rsheet").hidden=false;
+});
+$("rshut").addEventListener("click",()=>$("rsheet").hidden=true);
+$("rsheet").addEventListener("click",e=>{ if(e.target.id==="rsheet") $("rsheet").hidden=true });
+
+/* ---------- her moments (朋友圈) ---------- */
+const PHOTOS = [{"f": "m/p002.webp", "tags": "cozy coffee mug knit sweater warm winter morning"}, {"f": "m/p008.webp", "tags": "study desk laptop notebook wooden top view work"}, {"f": "m/p009.webp", "tags": "desk laptop camera wooden table top view"}, {"f": "m/p003.webp", "tags": "old brick buildings street sunset city walk"}, {"f": "m/p006.webp", "tags": "foggy city skyline morning commute"}, {"f": "m/p012.webp", "tags": "autumn forest path walk leaves golden"}, {"f": "m/p016.webp", "tags": "calm sea teal ocean horizon quiet missing the sea"}, {"f": "m/p019.webp", "tags": "night stars trails person alone sleepless"}, {"f": "m/p021.webp", "tags": "misty forest trees quiet moody"}, {"f": "m/p026.webp", "tags": "modern white building looking up architecture geometry"}, {"f": "m/p007.webp", "tags": "glass building looking up architecture warm windows"}, {"f": "m/p024.webp", "tags": "houses looking up sky architecture colourful"}, {"f": "m/p031.webp", "tags": "skyscrapers looking up city sky"}, {"f": "m/p038.webp", "tags": "sparklers hands celebration night happy"}, {"f": "m/p043.webp", "tags": "red maple leaves autumn sky"}, {"f": "m/p044.webp", "tags": "white daisy flower dark simple"}, {"f": "m/p046.webp", "tags": "vintage light bulb cafe warm evening"}, {"f": "m/p048.webp", "tags": "latte art coffee cafe break"}, {"f": "m/p049.webp", "tags": "beach aerial turquoise water sand sea"}, {"f": "m/p053.webp", "tags": "red leaves dark moody autumn"}, {"f": "m/p055.webp", "tags": "frosted white tree winter cold blue sky"}, {"f": "m/p056.webp", "tags": "autumn road trees drive trip"}, {"f": "m/p063.webp", "tags": "night lights bokeh fence city evening"}, {"f": "m/p065.webp", "tags": "green palm leaf summer plant"}, {"f": "m/p066.webp", "tags": "white apartment building architecture balcony"}, {"f": "m/p069.webp", "tags": "wooden table star ornament christmas holiday"}, {"f": "m/p074.webp", "tags": "city aerial buildings from above"}, {"f": "m/p080.webp", "tags": "concert crowd music lights gig"}, {"f": "m/p087.webp", "tags": "study desk coffee book glasses photos reading"}, {"f": "m/p090.webp", "tags": "cherry blossom spring flowers sky"}, {"f": "m/p098.webp", "tags": "wooden desk plant leaf minimal"}, {"f": "m/p101.webp", "tags": "white building corner sky architecture"}, {"f": "m/p105.webp", "tags": "milky way night sky stars"}, {"f": "m/p108.webp", "tags": "pink sunset moon evening silhouette"}, {"f": "m/p110.webp", "tags": "fire sparks bonfire night warm"}, {"f": "m/p111.webp", "tags": "warm light bulbs cafe bar evening cozy"}, {"f": "m/p113.webp", "tags": "neon city night lights busy"}, {"f": "m/p115.webp", "tags": "thanks card coffee table gratitude"}, {"f": "m/p117.webp", "tags": "person boat dark lake alone calm"}, {"f": "m/p122.webp", "tags": "white roses flowers dark"}, {"f": "m/p123.webp", "tags": "city skyline night lights"}, {"f": "m/p128.webp", "tags": "hot air balloon blue sky dream"}, {"f": "m/p129.webp", "tags": "typewriter writing desk vintage"}, {"f": "m/p132.webp", "tags": "aurora northern lights night sky wonder"}, {"f": "m/p135.webp", "tags": "flat lay glasses envelope twine cozy letter"}, {"f": "m/p138.webp", "tags": "tea cup cinnamon fairy lights cozy night tea"}, {"f": "m/p140.webp", "tags": "white architecture interior design curves"}, {"f": "m/p142.webp", "tags": "yellow wall flower basket bright cheerful"}, {"f": "m/p146.webp", "tags": "open book bed sheets bedtime reading quiet"}];
+function renderFeed(){
+  const f=$("feed"); f.textContent=""; $("mname").textContent=S.char.name+" 的朋友圈";
+  const md=MODELS.find(m=>m.id===curModel);
+  if(!(S.moments||[]).length){ const d=document.createElement("div"); d.className="sys"; d.style.margin="20px auto"; d.textContent="她还没发过动态。"; f.appendChild(d) }
+  (S.moments||[]).forEach(m=>{
+    m.seen=true;
+    const d=document.createElement("div"); d.className="post";
+    const hd=document.createElement("div"); hd.className="hd"; const av_=document.createElement("img"); av_.src=md?md.th:""; av_.alt="";
+    const nm=document.createElement("div"); const b=document.createElement("b"); b.textContent=S.char.name; const sm=document.createElement("small"); sm.textContent=when(m.t); nm.append(b,sm); hd.append(av_,nm);
+    const tx=document.createElement("div"); tx.textContent=m.text;
+    const zh=document.createElement("div"); zh.className="zh"; zh.textContent=m.zh||""; zh.hidden=true; tx.addEventListener("click",()=>zh.hidden=!zh.hidden); tx.style.cursor="pointer";
+    d.append(hd,tx,zh);
+    if(m.photo>=0 && PHOTOS[m.photo]){ const im=document.createElement("img"); im.className="ph"; im.alt=""; im.loading="lazy"; im.src="p/"+PHOTOS[m.photo].f.split("/").pop(); d.appendChild(im) }
+    (m.comments||[]).forEach(c=>{ const cm=document.createElement("div"); cm.className="cm"; const w=document.createElement("b"); w.textContent=c.who==="me"?"你":S.char.name; cm.append(w, document.createTextNode(c.t)); if(c.zh){ const z=document.createElement("div"); z.style.opacity=".6"; z.style.fontSize="13px"; z.textContent=c.zh; cm.appendChild(z) } d.appendChild(cm) });
+    const row=document.createElement("form"); row.className="cmrow"; const inp=document.createElement("input"); inp.placeholder="评论…"; const go=document.createElement("button"); go.textContent="发送";
+    row.append(inp,go); row.addEventListener("submit",e=>{ e.preventDefault(); const t=inp.value.trim(); if(t) comment(m,t) }); d.appendChild(row);
+    f.appendChild(d);
+  });
+  save(); showWho();
+}
+async function comment(m, t){
+  if(S.st){ S.st.comments++; achCheck() }
+  (m.comments=m.comments||[]).push({who:"me",t}); save(); renderFeed();
+  if(!sample||blocked) return;
+  try{
+    const r = await sample(`You are ${S.char.name}. ${S.char.persona}. How you talk: ${S.char.voice||""}
+You posted this on your social feed: "${m.text}". The user (closeness ${S.close}/100${S.couple?", you're dating":""}) commented: "${t}".
+Earlier comments: ${(m.comments||[]).slice(-6,-1).map(c=>(c.who==="me"?"User":S.char.name)+": "+c.t).join(" | ")||"none"}.
+Reply like a real person replying to a comment on their own post: short, casual, in English. If it doesn't need a reply (or you're not close), you may skip by returning an empty reply.
+Return ONLY JSON: {"reply":"","zh":"(Chinese translation)"}`, {modelTier:"default", cache:false});
+    const j=parse(r); if(j && j.reply){ m.comments.push({who:"her", t:String(j.reply), zh:String(j.zh||"")}); save(); if(!$("msheet").hidden) renderFeed() }
+  }catch(e){}
+}
+$("mom").addEventListener("click",()=>{ renderFeed(); $("msheet").hidden=false });
+$("mshut").addEventListener("click",()=>$("msheet").hidden=true);
+$("msheet").addEventListener("click",e=>{ if(e.target.id==="msheet") $("msheet").hidden=true });
+
+/* ---------- while you were away: her life goes on, she may text you, she may post ---------- */
+function seen(){ if(S && $("app").classList.contains("in")){ S.lastSeen=Date.now(); save() } }
+setInterval(seen, 60000);
+addEventListener("pagehide", seen); document.addEventListener("visibilitychange",()=>{ if(document.hidden) seen() });
+async function lifeTick(){
+  const L=LIFE[curModel]; if(!L||!sample) return 0;
+  const now=Date.now(), first=!(S.life.events||[]).length && !S.log.length;
+  const awayH=(now-(S.lastSeen||now))/3.6e6, sinceTick=(now-(S.lastTick||0))/3.6e6;
+  if(!first && sinceTick<2) return 0;
+  // texts: not every time you vanish. At least 2 if she does; how many depends on who she is
+  let nMsg=0;
+  if(!first && awayH>=.75 && !(S.unanswered && !L.double) && S.close>=(L.warmTxt||0)){
+    const p=Math.min(.85,Math.max(.25,awayH/10))*(.5+S.close/100)*L.chat;
+    if(Math.random()<p){ const cap=Math.min(L.maxMsgs, 2+Math.floor(awayH/3)+Math.floor(S.close/30)); nMsg=2+Math.floor(Math.random()*Math.max(1,cap-1)) }
+  }
+  let nPost = first ? 1 : sinceTick>=4 ? (Math.random()<.15?2:Math.random()<.6?1:0) : 0;
+  const ln=lifeNow();
+  const prompt=`You are ${S.char.name}, ${S.char.age}: ${S.char.persona}. How you talk: ${S.char.voice}
+${lifeBlock()}
+Closeness to the user: ${S.close}/100${S.couple?", you are dating":""}. What you remember about them: ${S.mem.slice(-8).join("; ")||"nothing yet"}.
+Last things said between you: ${S.log.filter(l=>l.who!=="touch").slice(-6).map(l=>(l.who==="me"?"User":S.char.name)+": "+l.t).join(" | ")||"(you haven't talked yet)"}.
+${first ? "This is the start: set up your life as it is right now." : `The user was away for about ${awayH<1?Math.round(awayH*60)+" minutes":Math.round(awayH)+" hours"}. Now: ${ln.str}`}
+Write what happened in YOUR life ${first?"recently":"during that time"}: 1–3 events, consistent with your schedule, the season and time of day (specific and ordinary, sometimes annoying, sometimes nice). Continue the ongoing stories with people in your life (move them forward, resolve one, or start at most one new one).
+Then write exactly ${nMsg} chat messages you sent the user while they were away${nMsg?" (natural texts: sharing something, venting about someone, asking how they are, a follow-up; spread over the time; one idea per message; English)":""}, and exactly ${nPost} posts on your own social feed (your life, not about the user; English, short).
+Photo list for posts (use the index or -1): ${PHOTOS.map((p,i)=>i+":"+p.tags.split(" ").slice(0,3).join(" ")).join(", ")}
+Return ONLY JSON: {"events":[{"text":""}],"threads":[{"who":"","state":"(where this story stands now)"}],"messages":[{"minutes_ago":0,"say":"","zh":""}],"posts":[{"minutes_ago":0,"text":"","zh":"","photo":-1}]}`;
+  try{
+    const r=await sample(prompt,{modelTier:"default", cache:false}); const j=parse(r); if(!j) return 0;
+    (j.events||[]).forEach(e=>e&&e.text&&S.life.events.push({t:now, text:String(e.text).slice(0,200)})); S.life.events=S.life.events.slice(-20);
+    (j.threads||[]).forEach(t=>{ if(!t||!t.who) return; const old=S.life.threads.find(x=>x.who===t.who); if(old) old.state=String(t.state); else S.life.threads.push({who:String(t.who),state:String(t.state)}) }); S.life.threads=S.life.threads.slice(-8);
+    const msgs=(j.messages||[]).slice(0,nMsg).filter(m=>m&&m.say).sort((a,b)=>(b.minutes_ago||0)-(a.minutes_ago||0));
+    msgs.forEach(m=>S.log.push({who:"her", t:String(m.say), zh:String(m.zh||""), off:now-Math.max(0,+m.minutes_ago||0)*60000}));
+    (j.posts||[]).slice(0,nPost).forEach(m=>m&&m.text&&S.moments.unshift({t:now-Math.max(0,+m.minutes_ago||0)*60000, text:String(m.text), zh:String(m.zh||""), photo:Number.isInteger(m.photo)?m.photo:-1, comments:[], seen:false}));
+    S.moments=S.moments.slice(0,30); S.lastTick=now; if(msgs.length) S.unanswered=true;
+    S.log=S.log.slice(-40); save(); showWho();
+    return msgs.length;
+  }catch(e){ return 0 }
+}
+/* ---------- start ---------- */
+/* ---------- intro: she's already there, waiting ---------- */
+function greetList(){
+  const c=S.char;
+  if(S.log.length) return c.back || [["Oh, you're back!","你回来啦！"],["Took you long enough~","你可让我好等~"]];
+  return c.greet || [["Oh! Hi there.","啊！你好呀。"],["I'm "+c.name+". Nice to meet you!","我是"+c.name+"，很高兴认识你！"]];
+}
+let greet=greetList();
+let gi=Math.floor(Math.random()*greet.length), introT=null;
+function cycle(){
+  const el=$("say"); el.classList.add("out");
+  setTimeout(()=>{ const [en,zh]=greet[gi++%greet.length]; $("sayen").textContent=en; $("sayzh").textContent=zh; el.classList.remove("out");
+    if(!cold){ av.mood = Math.random()<.5?"happy":"relaxed"; if(Math.random()<.4) av.wave=1.8 } }, 380);
+  introT=setTimeout(cycle, 4200);
+}
+(function sparkle(){
+  const box=$("fxs");
+  for(let i=0;i<14;i++){ const d=document.createElement("span"); d.className="fx"; const z=4+Math.random()*8;
+    d.style.cssText=`left:${Math.random()*100}%;width:${z}px;height:${z}px;animation-duration:${7+Math.random()*7}s;animation-delay:${-Math.random()*12}s;--dx:${(Math.random()-.5)*80}px;background:${Math.random()<.5?"var(--rose)":"#fff"}`;
+    box.appendChild(d) }
+})();
+function meetText(){ return S.log.length ? S.char.name+" · 亲近 "+S.close : "第一次见面 · "+S.char.name }
+$("meet").textContent = meetText();
+async function loadModel(){
+  showLoad(curModel||"def"); resize(); requestAnimationFrame(frame);
+  av.x=0; av.y=-H*.27; av.s=H*.5; av.tx=av.x; av.ty=av.y; av.ts=av.s;
+  try{
+    const mine = curModel==="own" ? await idbGet("vrm") : null;
+    if(mine){ mine.custom=true; await loadVRM(mine) }
+    else { const m=MODELS.find(x=>x.id===curModel)||MODELS[0]; const b=await fetchWithProgress(m.file); b.id=m.id; await loadVRM(b); curModel=m.id }
+    await ready(6000);
+  }catch(e){ hideLoad(); $("sayen").textContent="（形象加载失败）"; $("say").classList.remove("out") }
+  $("go").disabled=false; cycle();
+  if(S.banned) showBlocked();
+}
+loadModel();
+async function boot(){
+  clearTimeout(introT); $("app").classList.add("in");
+  showWho();
+  renderLog();
+  setTimeout(()=>{ av.y=av.ty=-H*.4; av.s=av.ts=H*.66; av.x=av.tx=0; av.wave=2 }, 650);
+  const cu = window.claude?.use;
+  if(cu){ sample = await claude.use("sample"); tts = await claude.use("tts") }
+  else { tts = ownTTS; sample = aiReady() ? ownSample : null }
+  if(!sample){ note("还没连上 AI。点右上角的齿轮，填一下要用的 AI 服务，她就能说话了。"); if(!cu) setTimeout(openAI, 600); return }
+  await arrive2();
+}
+async function arrive2(){ // catch up on her life, show what she sent while you were gone, then she greets you
+  visitMark();
+  const fresh=!S.log.length;
+  const th=bubble("her",""); th.classList.add("dots"); for(let i=0;i<3;i++) th.appendChild(document.createElement("span"));
+  const n=await lifeTick(); th.remove();
+  if(n){ log.textContent=""; renderLog() }
+  seen();
+  ask(fresh ? "The user just said hi to you for the first time. Introduce yourself briefly, in your own style."
+    : n ? `The user just opened the app again. While they were away you texted them ${n} times and they hadn't answered. React the way you would (relieved, teasing, pretending you weren't waiting, a bit hurt…), in one short line.`
+    : "The user just opened the app again and said hi. Greet them in a way that fits your history and what's going on in your day.");
+}
+function viewOn(){ $("cam").classList.toggle("on",mode==="cam"); $("pho").classList.toggle("on",mode==="photo"); $("scan").hidden=$("bx").hidden=!mode }
+function viewOff(){ if(video.srcObject){ video.srcObject.getTracks().forEach(t=>t.stop()); video.srcObject=null } video.hidden=photo.hidden=true; mode=null; objs=[]; drawBoxes(); viewOn() }
+$("cam").addEventListener("click",async()=>{
+  if(mode==="cam"){ viewOff(); return }
+  if(await startCam()){ viewOn(); quiet=0; ask("The user just turned on the camera so you can see their room. React to what you see.") }
+});
+$("pho").addEventListener("click",()=>{ if(mode==="photo"){ viewOff(); return } $("phof").click() });
+$("phof").addEventListener("change",ev=>{
+  const f=ev.target.files[0]; if(!f) return;
+  if(video.srcObject) viewOff();
+  photo.onload=()=>{ mode="photo"; photo.hidden=false; viewOn(); quiet=0; ask("The user just showed you a photo of their room. React to what you see.") };
+  photo.src=URL.createObjectURL(f); ev.target.value="";
+});
+$("go").addEventListener("click", boot);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) poke() });
+
+/* ---------- outside Claude: talk to an AI service you choose (your own key, or your own proxy) ---------- */
+const AI_PRESETS = {
+  proxy:{name:"我的代理（推荐给大家用）", kind:"openai", base:"", model:"", needKey:false},
+  qwen:{name:"通义千问（阿里云百炼）", kind:"openai", base:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"qwen-vl-max", needKey:true},
+  glm:{name:"智谱 GLM", kind:"openai", base:"https://open.bigmodel.cn/api/paas/v4", model:"glm-4v-plus", needKey:true},
+  claude:{name:"Claude API", kind:"anthropic", base:"https://api.anthropic.com", model:"claude-sonnet-5-5", needKey:true},
+  openai:{name:"OpenAI", kind:"openai", base:"https://api.openai.com/v1", model:"gpt-4o-mini", needKey:true},
+  custom:{name:"其他 OpenAI 兼容接口", kind:"openai", base:"", model:"", needKey:true}
+};
+function aiCfg(){
+  const fx=window.RH_CONFIG||{}; let me={}; try{ me=JSON.parse(localStorage.getItem(KEY+"-ai")||"{}") }catch(e){}
+  const preset = me.preset || (fx.proxy ? "proxy" : fx.preset || "qwen"), pr = AI_PRESETS[preset]||AI_PRESETS.custom;
+  const base = (me.base || (preset==="proxy" ? fx.proxy : fx.base) || pr.base || "").replace(/\/+$/,"");
+  return {preset, kind:pr.kind, base, model: me.model || fx.model || pr.model || "", key: me.key || fx.key || "", needKey: pr.needKey};
+}
+const aiReady = () => { const c=aiCfg(); return !!c.base && (!!c.model || c.preset==="proxy") && (!c.needKey || !!c.key) };
+const b64 = blob => new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=no; r.readAsDataURL(blob) });
+async function readSSE(res, onDelta){
+  const rd=res.body.getReader(), dec=new TextDecoder(); let buf="", all="";
+  for(;;){ const {done,value}=await rd.read(); if(done) break; buf+=dec.decode(value,{stream:true});
+    let i; while((i=buf.indexOf("\n"))>=0){ const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+      if(!line.startsWith("data:")) continue; const d=line.slice(5).trim(); if(!d||d==="[DONE]") continue;
+      try{ const t=onDelta(JSON.parse(d)); if(t){ all+=t } }catch(e){} } }
+  return all;
+}
+async function ownSample(prompt, opts={}){
+  const c=aiCfg();
+  if(!aiReady()) throw {code:"no_key"};
+  const imgs = await Promise.all((opts.images||[]).map(b64));
+  let res, text="";
+  const tick = t => { text+=t; if(opts.onText) try{ opts.onText({text}) }catch(e){} return t };
+  if(c.kind==="anthropic"){
+    res = await fetch(c.base+"/v1/messages", {method:"POST", headers:{"content-type":"application/json","x-api-key":c.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:c.model, max_tokens:1200, stream:true, messages:[{role:"user", content:[...imgs.map(d=>({type:"image", source:{type:"base64", media_type:"image/jpeg", data:d}})), {type:"text", text:prompt}]}]})});
+    if(!res.ok) throw {code: res.status===429?"rate_limited":res.status===401||res.status===403?"bad_key":"http_"+res.status};
+    await readSSE(res, j => j.type==="content_block_delta" && j.delta && j.delta.text ? tick(j.delta.text) : "");
+  } else {
+    const content = imgs.length ? [{type:"text", text:prompt}, ...imgs.map(d=>({type:"image_url", image_url:{url:"data:image/jpeg;base64,"+d}}))] : prompt;
+    const h={"content-type":"application/json"}; if(c.key) h.authorization="Bearer "+c.key;
+    res = await fetch(c.base+"/chat/completions", {method:"POST", headers:h, body:JSON.stringify({model:c.model||undefined, stream:true, max_tokens:1200, messages:[{role:"user", content}]})});
+    if(!res.ok) throw {code: res.status===429?"rate_limited":res.status===401||res.status===403?"bad_key":"http_"+res.status};
+    await readSSE(res, j => { const t=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content; return t ? tick(t) : "" });
+  }
+  return {text};
+}
+/* her voice without Claude: the phone's own speech engine, tuned per girl */
+const VOICE_LOCAL = {def:{pitch:.95,rate:.92}, a:{pitch:1.25,rate:1.06}, b:{pitch:1.1,rate:1.05}, alicia:{pitch:1.15,rate:.93}};
+const ownTTS = { speak(text){ return new Promise(ok=>{ try{
+  const u=new SpeechSynthesisUtterance(text), v=VOICE_LOCAL[curModel]||{pitch:1.1,rate:1};
+  const vs=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang)); const f=vs.find(x=>/female|samantha|karen|moira|tessa|serena|zira|aria|jenny/i.test(x.name))||vs[0];
+  if(f) u.voice=f; u.lang="en-US"; u.pitch=v.pitch; u.rate=v.rate; u.onend=u.onerror=()=>ok(); speechSynthesis.cancel(); speechSynthesis.speak(u);
+  setTimeout(ok, 1500+text.length*90) }catch(e){ ok() } }) } };
+try{ speechSynthesis.getVoices() }catch(e){}
+
+function openAI(){
+  const c=aiCfg(), sel=$("aipre"); sel.textContent="";
+  for(const [k,p] of Object.entries(AI_PRESETS)) sel.add(new Option(p.name,k));
+  sel.value=c.preset; $("aibase").value=c.base; $("aimodel").value=c.model; $("aikey").value=c.key; aiShow(); $("aisheet").hidden=false; $("aimsg").textContent="";
+}
+function aiShow(){ const p=AI_PRESETS[$("aipre").value]||AI_PRESETS.custom; $("aikeyrow").hidden=!p.needKey;
+  $("aihint").textContent = $("aipre").value==="proxy" ? "填你部署好的代理地址（见说明）。用代理的话，打开链接的人不用自己填密钥。" : "密钥只存在这台手机的浏览器里。要让别人打开链接就能用，建议部署一个代理。" }
+$("aipre").addEventListener("change",()=>{ const p=AI_PRESETS[$("aipre").value]; $("aibase").value=p.base||($("aipre").value==="proxy"?((window.RH_CONFIG||{}).proxy||""):""); $("aimodel").value=p.model; aiShow() });
+$("aisave").addEventListener("click",async()=>{
+  const v={preset:$("aipre").value, kind:(AI_PRESETS[$("aipre").value]||{}).kind||"openai", base:$("aibase").value.trim(), model:$("aimodel").value.trim(), key:$("aikey").value.trim()};
+  try{ localStorage.setItem(KEY+"-ai", JSON.stringify(v)) }catch(e){}
+  $("aimsg").textContent="正在试一下…";
+  try{ const r=await ownSample('Reply with only this JSON: {"ok":true}'); $("aimsg").textContent = /ok/.test(r.text) ? "连上了 ✓" : "连上了，但回复有点怪："+r.text.slice(0,60);
+    if(!sample){ sample=ownSample; tts=ownTTS; if($("app").classList.contains("in")) arrive2() } }
+  catch(e){ $("aimsg").textContent = e?.code==="no_key" ? "还缺地址、模型或密钥" : e?.code==="bad_key" ? "密钥不对或没有权限" : e?.code==="rate_limited" ? "额度用完或太频繁" : "连不上（"+(e?.code||e?.message||"网络或跨域问题")+"）。浏览器直连被拦的话，请用代理。" }
+});
+$("aishut").addEventListener("click",()=>$("aisheet").hidden=true);
+$("aiset").addEventListener("click",openAI);
+if(!window.claude) $("aiset").hidden=false;
+
+/* ---------- memories: what's being tracked, and how far along each one is ---------- */
+function dayKey(d){ return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate() }
+function memPool(id){ return MEM[id||curModel||"def"] || MEM.own }
+function initAch(st, id){
+  st.st ??= {}; const t=st.st; t.msgs??=0; t.days??={}; t.nights??={}; t.suns??={}; t.seasons??={}; t.kw??={}; t.pats??=0; t.seen??={}; t.quick??=0; t.comments??=0; t.awayMax??=0;
+  st.first ??= Date.now();
+  if(st.ach && st.ach.list) return;
+  const pool=memPool(id), core=pool.filter(a=>a.id==="spark"||a.id==="final"), rest=pool.filter(a=>!core.includes(a));
+  for(let i=rest.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [rest[i],rest[j]]=[rest[j],rest[i]] }
+  const list=[...rest.slice(0, Math.min(rest.length, 8+Math.floor(Math.random()*2))), ...core]; // every save gets its own mix
+  const jit=(k,n)=>["days","msgs","night","streak","sun","pats","games"].includes(k) ? Math.max(1,Math.round(n*(.8+Math.random()*.45))) : n;
+  const p={}; list.forEach(a=>p[a.id]=a.c.map(c=>({...c, n: c.n==null ? c.n : c.k==="done" ? Math.min(c.n, list.length-3) : jit(c.k,c.n)})));
+  st.ach={list:list.map(a=>a.id), p, done:{}, sem:{}, newc:0};
+}
+function streak(){ let n=0; const d=new Date(); while(S.st.days[dayKey(d)]){ n++; d.setDate(d.getDate()-1) } return n }
+const ctgt = c => (c.k==="season"||c.k==="sem"||c.k==="seen") ? 1 : c.n;
+function cval(id,c){ const t=S.st;
+  switch(c.k){
+    case "close": return S.close; case "spark": return Math.round(S.spark||0);
+    case "days": return Math.floor((Date.now()-S.first)/864e5); case "msgs": return t.msgs;
+    case "night": return Object.keys(t.nights).length; case "sun": return Object.keys(t.suns).length;
+    case "season": return c.s.some(x=>t.seasons[x])?1:0; case "streak": return streak(); case "away": return t.awayMax;
+    case "kw": return t.kw[id]||0; case "pats": return t.pats; case "seen": return t.seen[c.type]?1:0;
+    case "quick": return t.quick; case "comments": return t.comments;
+    case "games": { const ks=c.g==="any"?["xq","go"]:[c.g]; return ks.reduce((s,k)=>{ const r=gRec(k); return s+r.you+r.her+r.draw },0) }
+    case "youwin": return gRec("xq").you+gRec("go").you; case "herwin": return gRec("xq").her+gRec("go").her;
+    case "done": return Object.keys(S.ach.done).filter(x=>x!==id).length;
+    case "sem": return S.ach.sem[id]?1:0;
+  } return 0 }
+const cprog = (id,c) => Math.min(1, cval(id,c)/Math.max(1,ctgt(c)));
+const mprog = id => { const cs=S.ach.p[id]; return cs.reduce((s,c)=>s+cprog(id,c),0)/cs.length };
+function clabel(c){ const n=c.n;
+  return {close:`亲近度达到 ${n}`, spark:`心动达到 ${n}`, days:`认识 ${n} 天`, msgs:`和她说 ${n} 句话`, night:`深夜（0–4 点）来找她 ${n} 次`,
+    sun:`周日晚上来看她 ${n} 次`, season:c.zh||"在特定的季节来找她", streak:`连续 ${n} 天来见她`, away:`离开 ${n} 天以上，再回来`,
+    kw:`${c.zh}（${n} 次）`, pats:`摸摸她的头 ${n} 次`, seen:`让她看到你的${ZH[c.type]||c.type}`, quick:`她发消息后 30 分钟内回复 ${n} 次`,
+    comments:`在她的朋友圈评论 ${n} 次`, games:`和她下 ${n} 局${c.g==="xq"?"象棋":c.g==="go"?"五子棋":"棋"}`, youwin:`赢她 ${n} 局`, herwin:`输给她 ${n} 局`,
+    done:`解锁其他 ${n} 段回忆`, sem:c.zh||"等一个契机"}[c.k]||"" }
+function cshow(id,c){ const v=cval(id,c), t=ctgt(c);
+  if(c.k==="sem") return v ? "✓" : "等待契机"; if(c.k==="season"||c.k==="seen") return v ? "✓" : "未达成";
+  return Math.min(v,t)+" / "+t }
+
+/* things that count */
+function visitMark(){
+  if(!S||!S.st) return; const d=new Date(), k=dayKey(d), h=d.getHours(), t=S.st;
+  const gapD=(Date.now()-(S.lastSeen||Date.now()))/864e5; if(gapD>t.awayMax) t.awayMax=Math.floor(gapD);
+  t.days[k]=1; if(h<4) t.nights[k]=1; if(d.getDay()===0 && h>=18) t.suns[k]=1; t.seasons[SEASONS[d.getMonth()]]=1;
+  const ks=Object.keys(t.days); if(ks.length>60) ks.slice(0,ks.length-60).forEach(x=>delete t.days[x]);
+  save();
+}
+function noteMsg(text){
+  if(!S.ach) return; const t=S.st; t.msgs++;
+  for(const id of S.ach.list){ if(S.ach.done[id]) continue; for(const c of S.ach.p[id]) if(c.k==="kw" && new RegExp(c.re,"i").test(text)) t.kw[id]=(t.kw[id]||0)+1 }
+  const off=[...S.log].reverse().find(l=>l.who==="her" && l.off); // she texted while you were away: did you answer quickly?
+  if(off && off.off!==t.lastOff && Date.now()-off.off < 30*60000){ t.quick++; t.lastOff=off.off }
+}
+function semEligible(){ if(!S.ach) return [];
+  return S.ach.list.filter(id=>!S.ach.done[id] && !S.ach.sem[id] && S.ach.p[id].some(c=>c.k==="sem") && S.ach.p[id].every(c=>c.k==="sem"||cprog(id,c)>=1)) }
+function semBlock(){ const el=semEligible().slice(0,4); if(!el.length) return "";
+  return `Possible special moments (private, judge strictly): if one of these GENUINELY just happened in this very exchange — not just mentioned, and never because the user asked for it — set "moment" to its id, otherwise "". These are moments in your own life, so you may naturally bring the topic up yourself when it fits, but don't force it.
+${el.map(id=>"- "+id+": "+S.ach.p[id].find(c=>c.k==="sem").en).join("\n")}`; }
+function takeMoment(id){ if(id && semEligible().includes(String(id))){ S.ach.sem[id]=true; save() } }
+function achCheck(){
+  if(!S||!S.ach||blocked) return; let got=[], more=true;
+  while(more){ more=false;
+    for(const id of S.ach.list){ if(S.ach.done[id]) continue; if(S.ach.p[id].every(c=>cprog(id,c)>=1)){ S.ach.done[id]=Date.now(); S.ach.newc=(S.ach.newc||0)+1; got.push(id); more=true } } }
+  if(!got.length) return; save(); showWho();
+  got.forEach((id,i)=>setTimeout(()=>unlockShow(id), 1200+i*5000));
+}
+function unlockShow(id){
+  const a=memPool().find(x=>x.id===id); if(!a) return;
+  S.log.push({who:"touch", t:`[A shared memory just unlocked between you and the user: "${a.t}" — ${a.m}]`}); S.log=S.log.slice(-40); save();
+  const ts=$("toast"); ts.querySelector("b").textContent="「"+a.t+"」"; ts.hidden=false; ts.classList.remove("go"); void ts.offsetWidth; ts.classList.add("go");
+  clearTimeout(ts._t); ts._t=setTimeout(()=>ts.hidden=true, 6000);
+  const ac=audio(); if(ac){ [0,4,7,11,14].forEach((k,i)=>tone(hz(72+k), i*.09, 1.2, .07, "bell")) }
+  if($("app").classList.contains("in") && !blocked){ av.mood="happy"; S.log.push({who:"her", t:a.l[0], zh:a.l[1]}); save(); setTimeout(()=>say(a.l[0], a.l[1]), 900) }
+}
+$("toast").addEventListener("click",()=>{ $("toast").hidden=true; openRel("mem") });
+
+/* ---------- the profile card: relationship / who she is / memories ---------- */
+function openRel(tab){ $("who").click(); showTab(tab||"rel") }
+function showTab(t){
+  document.querySelectorAll("#rtabs button").forEach(b=>b.classList.toggle("on", b.dataset.t===t));
+  ["rel","prof","mem"].forEach(k=>$("t-"+k).hidden = k!==t);
+  if(t==="prof") renderProf(); if(t==="mem"){ renderMem(); if(S.ach){ S.ach.newc=0; save(); showWho() } }
+}
+document.querySelectorAll("#rtabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.t)));
+function unlockedBy(key, fallbackClose){ // a profile detail opens with the memory that tells it; if this save doesn't have that memory, closeness opens it
+  const a=memPool().find(x=>x.p===key && S.ach.list.includes(x.id));
+  if(a) return S.ach.done[a.id] ? {ok:true} : {ok:false, why:`解锁回忆「${a.hide && mprog(a.id)<.5 ? "？？？" : a.t}」后知道`};
+  return S.close>=fallbackClose ? {ok:true} : {ok:false, why:`亲近度到 ${fallbackClose} 后知道`};
+}
+function el(tag, cls, txt){ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e }
+function renderProf(){
+  const box=$("t-prof"); box.textContent=""; const P=PROF[curModel||"def"], c=S.char;
+  const tags=el("div","ptags"); (P ? P.tags : [c.age+" 岁", c.persona]).forEach(t=>tags.appendChild(el("span",null,t))); box.appendChild(tags);
+  const sec=(h, body, lock)=>{ const d=el("div","psec"); d.appendChild(el("h4",null,h)); if(lock && !lock.ok){ const l=el("p","plock","🔒 "+lock.why); d.appendChild(l) } else d.appendChild(el("p",null,body)); box.appendChild(d) };
+  if(!P){ sec("性格", c.persona); sec("生活", c.life); sec("喜欢", c.likes); sec("不喜欢", c.dislikes); return }
+  sec("性格", P.about);
+  const two=el("div","ptwo"); [["喜欢",P.likes],["不喜欢",P.dislikes]].forEach(([h,b])=>{ const d=el("div","psec"); d.appendChild(el("h4",null,h)); d.appendChild(el("p",null,b)); two.appendChild(d) }); box.appendChild(two);
+  sec("口头禅", P.catch);
+  const pd=el("div","psec"); pd.appendChild(el("h4",null,"她身边的人"));
+  P.people.forEach(([n,desc,key])=>{ const r=el("div","pp"), lk=key ? unlockedBy(key, 45) : {ok:true};
+    r.appendChild(el("b",null,lk.ok?n:"？？？")); r.appendChild(el("span",lk.ok?null:"plock", lk.ok?desc:"🔒 "+lk.why)); pd.appendChild(r) });
+  box.appendChild(pd);
+  sec("家庭", P.family, unlockedBy("family",55)); sec("最近的心事", P.secret, unlockedBy("secret",30)); sec("关于未来", P.dream, unlockedBy("dream",60));
+}
+function renderMem(){
+  const box=$("t-mem"); box.textContent=""; if(!S.ach) return;
+  const pool=memPool(), ids=S.ach.list, n=ids.filter(id=>S.ach.done[id]).length;
+  const hd=el("div","mhd"); hd.appendChild(el("b",null,`已解锁 ${n} / ${ids.length}`)); const bar=el("i"); const fill=el("b"); fill.style.width=(100*n/ids.length)+"%"; bar.appendChild(fill); hd.appendChild(bar);
+  hd.appendChild(el("small",null,"每个人的回忆不一样，每次重新认识也会不一样。有些要时间，有些要等一个契机。")); box.appendChild(hd);
+  const order=ids.slice().sort((a,b)=>{ const da=S.ach.done[a]||0, db=S.ach.done[b]||0; if(da||db) return db-da; return mprog(b)-mprog(a) });
+  for(const id of order){ const a=pool.find(x=>x.id===id); if(!a) continue; const done=!!S.ach.done[id], pr=mprog(id), veiled=a.hide && !done && pr<.5;
+    const card=el("div","mc"+(done?" done":"")+(veiled?" veil":""));
+    const top=el("div","mtop"); top.appendChild(el("span","mtag",veiled?"隐藏":a.tag)); top.appendChild(el("b",null,veiled?"？？？":a.t)); top.appendChild(el("small",null,done?when(S.ach.done[id]):Math.round(pr*100)+"%")); card.appendChild(top);
+    if(!done){ const pb=el("i","mbar"); const f=el("b"); f.style.width=Math.round(pr*100)+"%"; pb.appendChild(f); card.appendChild(pb) }
+    if(done){ card.appendChild(el("p","mtext",a.m)); const q=el("p","mline"); q.textContent="“"+a.l[1]+"”"; card.appendChild(q) }
+    else if(veiled){ card.appendChild(el("p","plock","再走近她一些，才会知道这段回忆是什么。")) }
+    else { const ul=el("ul","mconds"); S.ach.p[id].forEach(c=>{ const li=el("li",cprog(id,c)>=1?"ok":null); li.appendChild(el("span",null,clabel(c))); li.appendChild(el("em",null,cshow(id,c))); ul.appendChild(li) }); card.appendChild(ul) }
+    box.appendChild(card) }
+}
+
+/* ---------- playing together: 象棋 and 五子棋, with her as a real opponent ---------- */
+var G = null; // the game in progress (var: other code checks it before this line runs)
+const GNAME = {xq:"象棋", go:"五子棋"}, GNAME_EN = {xq:"xiangqi (Chinese chess)", go:"gomoku (five in a row)"};
+const PZH = {K:"帅",A:"仕",B:"相",N:"马",R:"车",C:"炮",P:"兵",k:"将",a:"士",b:"象",n:"马",r:"车",c:"炮",p:"卒"};
+const PEN = {K:"general",A:"advisor",B:"elephant",N:"horse",R:"chariot",C:"cannon",P:"soldier"};
+/* how strong she is, and how she plays, comes from who she is */
+const STR = {
+  def:{xq:{depth:3,ms:1200,noise:25}, go:{noise:.08,defense:1}},
+  a:{xq:{depth:2,ms:600,noise:70}, go:{noise:.3,defense:.8}},
+  b:{xq:{depth:4,ms:2200,noise:0}, go:{noise:.02,defense:1.05}},
+  alicia:{xq:{depth:2,ms:800,noise:45}, go:{noise:.18,defense:.9}},
+  own:{xq:{depth:3,ms:900,noise:35}, go:{noise:.12,defense:.95}}
+};
+const GAMEY = {
+  def:"You play quietly and precisely. You don't talk much while thinking; your comments are dry, minimal, occasionally a deadpan compliment. Losing doesn't upset you much, but you remember how you lost.",
+  a:"You're an enthusiastic, slightly nervous player. You cheer for the user's good moves too, panic a little when you're losing, and apologise when you take their pieces. You get competitive at games, which surprises people.",
+  b:"You are ultra-competitive. You trash talk, gloat when ahead, hate losing (you sulk and demand a rematch), but you respect a genuinely good move — grudgingly.",
+  alicia:"You are new to Chinese chess and gomoku — you know Western chess from home. You're polite, earnest, amazed by clever moves, sometimes compare things to chess or to playing with your grandfather.",
+  own:"You play casually and react honestly."
+};
+const GDESC = {def:"她下得安静又稳，话不多", a:"她很投入，但一紧张就容易失误", b:"她超好胜，输了会要求再来一局", alicia:"她刚学，下得礼貌又认真", own:"随便下下"};
+const UNDO = {def:1, a:3, b:0, alicia:2, own:2};
+const UNDO_LINES = {
+  def:{yes:[["Fine. One.","行。就一次。"],["Take it back. I'll pretend I didn't see.","收回去吧。我假装没看见。"]], no:[["No. You meant it.","不行。你就是想那么走的。"]]},
+  a:{yes:[["Of course! Take your time~","当然可以！慢慢来～"],["Okay okay, do-over!","好好好，重来！"],["Hmm… okay, last time!","嗯……好吧，最后一次哦！"]], no:[["Ehehe… no more take-backs!","嘿嘿……不能再悔啦！"]]},
+  b:{yes:[["Ugh. Fine. Just this once.","啧。行吧，就这一次。"]], no:[["No take-backs. Skill issue.","落子无悔。菜就多练。"],["Lol, no. Live with it.","哈，不行。认了吧。"]]},
+  alicia:{yes:[["Of course. Even grandfather allowed that.","当然可以。连我爷爷都允许的。"],["Please, go ahead.","请便。"]], no:[["I'm afraid that's the last one.","恐怕不能再悔了。"]]},
+  own:{yes:[["Okay, take it back.","好，收回去吧。"]], no:[["No more take-backs.","不能再悔了。"]]}
+};
+const gk = () => STR[curModel] ? curModel : "own";
+
+/* engine off the main thread when possible, so she keeps breathing while she thinks */
+let gWorker=null, gWid=0; const gWait={};
+try{ const src=document.getElementById("engsrc").textContent+`
+self.onmessage=e=>{ const d=e.data; let r; try{ r = d.kind==="xq" ? XQ.search(d.b,d.s,d.opt) : {move:GO.best(d.b,d.s,d.opt)} }catch(err){ r=null } postMessage({id:d.id,r}) };`;
+  gWorker=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
+  gWorker.onmessage=e=>{ const f=gWait[e.data.id]; delete gWait[e.data.id]; f&&f(e.data.r) };
+  gWorker.onerror=()=>{ gWorker=null; Object.keys(gWait).forEach(k=>{ const f=gWait[k]; delete gWait[k]; f(null) }) };
+}catch(e){ gWorker=null }
+function think(kind, b, s, opt){
+  const local=()=>new Promise(ok=>setTimeout(()=>ok(kind==="xq" ? XQ.search(b.slice(),s,opt) : {move:GO.best(b.slice(),s,opt)}),40));
+  if(!gWorker) return local();
+  return new Promise(ok=>{ const id=++gWid; const t=setTimeout(()=>{ if(gWait[id]){ delete gWait[id]; local().then(ok) } }, (opt.ms||800)+4000);
+    gWait[id]=r=>{ clearTimeout(t); r ? ok(r) : local().then(ok) }; gWorker.postMessage({id,kind,b,s,opt}) });
+}
+
+function gRec(kind){ S.games ??= {}; return S.games[kind] ??= {you:0, her:0, draw:0} }
+function standing(){
+  if(!G) return "";
+  if(G.kind==="go") return G.plies<8 ? "It's early." : "";
+  const v=G.lastScore||0, lost=w=>{ const sd=w==="r"?XQ.isR:(p=>!XQ.isR(p)); const start=XQ.fromFen(XQ.START).filter(p=>p&&sd(p)).length; return start-G.b.filter(p=>p&&sd(p)).length };
+  const words = v>XQ.MATE/2 ? "You can force checkmate." : v<-XQ.MATE/2 ? "You're about to be checkmated." : v>600?"You're clearly winning.":v>200?"You're somewhat ahead.":v<-600?"You're clearly losing.":v<-200?"You're somewhat behind.":"It's roughly even.";
+  return `${words} (Pieces lost so far — you: ${lost("b")}, the user: ${lost("r")}.)`;
+}
+function gameCtx(){ if(!G) return ""; const r=gRec(G.kind);
+  return `You're in the middle of a game of ${GNAME_EN[G.kind]} with the user right now, ${G.plies} moves in. ${standing()} Overall record — user ${r.you}, you ${r.her}, draws ${r.draw}.` }
+function gamePrompt(evt){
+  const c=S.char, r=gRec(G.kind);
+  const lines=S.log.slice(-8).map(l=>l.who==="touch"?"["+l.t+"]":(l.who==="me"?"User: ":c.name+": ")+l.t).join("\n")||"(nothing yet)";
+  return `You are ${c.name}, ${c.age}: ${c.persona}.
+${c.voice?"How you talk: "+c.voice:""}
+${c.quirks?"Quirks: "+c.quirks+".":""} ${c.warm?"How you warm up to people: "+c.warm:""}
+${heartBlock()}
+Closeness to the user: ${S.close}/100 (${tier(S.close)}). Things you remember about them: ${S.mem.slice(-6).join("; ")||"nothing yet"}.
+You are playing ${GNAME_EN[G.kind]} with the user right now on their phone — you appear in AR above the board, like sitting across a little table from them. You play ${G.kind==="xq"?"black":"white"}, the user plays ${G.kind==="xq"?"red":"black"}.
+How you are as a player: ${GAMEY[gk()]}
+Your record against the user at ${GNAME_EN[G.kind]}: user ${r.you} wins, you ${r.her} wins, ${r.draw} draws. This game: ${G.plies} moves so far. ${standing()}
+Recent conversation:
+${lines}
+
+What just happened: ${evt}
+
+React out loud as yourself, like a real person mid-game with a friend: one short spoken line — sometimes just a few words. Let your personality show in how you react (focus, teasing, trash talk, nerves, sulking, owning a mistake, praising a good move). Don't explain rules, don't analyse or suggest moves, don't narrate the board. Never repeat an earlier line. Casual spoken English; keep it simple if the user writes Chinese.
+Reply with ONLY this JSON, writing "say" first:
+{"say":"","zh":"(natural Chinese translation of say)","mood":"happy|relaxed|sad|angry|surprised|neutral","closeness_delta":0,"remember":"","flutter":false,"flutter_why":""}
+closeness_delta is -1..2 and usually 0 (a fun, good-natured game can earn +1 at the end). remember is a short new fact about the user, or "". flutter only if something the user did genuinely made your heart skip (rare), with flutter_why in short natural Chinese from your point of view.`;
+}
+async function gTalk(evt, must){
+  if(!G||blocked) return;
+  if(!sample){ return }
+  if(busy){ if(must) G.pending=evt; return }
+  if(!must && G.plies-G.talkAt<4) return;
+  G.talkAt=G.plies; busy=true; gLineThinking(true);
+  let shown=null;
+  try{
+    const r=await sample(gamePrompt(evt), {modelTier:"default", cache:false, onText:({text})=>{
+      if(shown!==null) return; const sy=jsonStr(text,"say"); if(sy===null || !/"say"\s*:\s*"(?:[^"\\]|\\.)*"\s*[,}]/.test(text)) return;
+      shown=sy; if(sy){ gLineThinking(false); const d=bubble("her", sy, null); speak(sy); d._zh=jsonStr(text,"zh") } }});
+    const j=parse(r); if(!j) throw 0;
+    if(j.mood) av.mood = MOODZ[j.mood] ? j.mood : "relaxed";
+    S.close=Math.max(0,Math.min(100,S.close+Math.max(-1,Math.min(2,+j.closeness_delta||0))));
+    if(j.remember) S.mem.push(String(j.remember).slice(0,120)), S.mem=S.mem.slice(-20);
+    heart(j);
+    if(j.say){ S.n=(S.n||0)+1; S.log.push({who:"her", t:String(j.say), zh:String(j.zh||"")});
+      if(!shown) say(String(j.say), String(j.zh||""));
+      else { const last=[...log.querySelectorAll(".m.her")].pop(); if(last){ last._zh=String(j.zh||"") } } }
+    S.log=S.log.slice(-30); save(); showWho(); checkZero();
+  }catch(e){}
+  finally{ busy=false; gLineThinking(false); if(G && G.pending){ const e=G.pending; G.pending=null; setTimeout(()=>gTalk(e,true),300) } }
+}
+function gLocal(line){ if(!line) return; S.log.push({who:"her", t:line[0], zh:line[1]}); S.log=S.log.slice(-30); save(); say(line[0], line[1]) }
+
+/* her latest line, shown above the board while the chat is folded away */
+let gLineEl=null;
+function gLine(t, zh, d){ if(!G) return; const el=$("gline"); gLineEl=d||null;
+  if(!t){ gLineThinking(true); return }
+  el.classList.remove("think"); el.querySelector("b").textContent=t; el.querySelector("small").textContent=""; el.querySelector("small").hidden=true; el._zh=zh||"" }
+function gLineThinking(on){ const el=$("gline"); if(!el) return; if(on){ el.classList.add("think") } else el.classList.remove("think") }
+$("gline").addEventListener("click",()=>{ const el=$("gline"), sm=el.querySelector("small");
+  const zh = el._zh || gLineEl?._zh || gLineEl?.querySelector(".zh")?.textContent || "";
+  if(!zh) return; sm.textContent=zh; sm.hidden=!sm.hidden });
+
+/* ---------- board drawing ---------- */
+const gcv=$("gcv"), gx=gcv.getContext("2d"); let gGeo={cell:30,pad:20,w:300,h:330};
+function gFit(){
+  if(!G) return; const wrap=$("gwrap"), aw=wrap.clientWidth-4, ah=wrap.clientHeight-4; if(aw<50||ah<50) return;
+  let cell, pad, w, h;
+  if(G.kind==="xq"){ cell=Math.min(aw/9.2, ah/10.2); pad=cell*.6; w=8*cell+2*pad; h=9*cell+2*pad }
+  else { cell=Math.min(aw,ah)/(14+1.4); pad=cell*.7; w=h=14*cell+2*pad }
+  const dpr=Math.min(devicePixelRatio||1,2.5);
+  gcv.style.width=w+"px"; gcv.style.height=h+"px"; gcv.width=Math.round(w*dpr); gcv.height=Math.round(h*dpr);
+  gx.setTransform(dpr,0,0,dpr,0,0); gGeo={cell,pad,w,h}; gDraw();
+}
+new ResizeObserver(gFit).observe($("gwrap"));
+const gP=(r,c)=>[gGeo.pad+c*gGeo.cell, gGeo.pad+r*gGeo.cell];
+function rr(x,y,w,h,r){ gx.beginPath(); gx.moveTo(x+r,y); gx.arcTo(x+w,y,x+w,y+h,r); gx.arcTo(x+w,y+h,x,y+h,r); gx.arcTo(x,y+h,x,y,r); gx.arcTo(x,y,x+w,y,r); gx.closePath() }
+function gDraw(){
+  if(!G) return; const {cell,pad,w,h}=gGeo, now=performance.now();
+  gx.clearRect(0,0,w,h);
+  const bg=gx.createLinearGradient(0,0,w,h); bg.addColorStop(0,"#f7e6cb"); bg.addColorStop(1,"#ecd2ad");
+  rr(1,1,w-2,h-2,Math.min(18,cell*.5)); gx.fillStyle=bg; gx.fill();
+  gx.strokeStyle="#9a6b48"; gx.lineWidth=1.1; gx.lineCap="round";
+  const L=(r1,c1,r2,c2)=>{ const [a,b]=gP(r1,c1), [x,y]=gP(r2,c2); gx.beginPath(); gx.moveTo(a,b); gx.lineTo(x,y); gx.stroke() };
+  if(G.kind==="xq"){
+    for(let r=0;r<10;r++) L(r,0,r,8);
+    for(let c=0;c<9;c++){ if(c===0||c===8) L(0,c,9,c); else { L(0,c,4,c); L(5,c,9,c) } }
+    L(0,3,2,5); L(0,5,2,3); L(7,3,9,5); L(7,5,9,3);
+    gx.lineWidth=2; rr(pad-4,pad-4,8*cell+8,9*cell+8,4); gx.stroke(); gx.lineWidth=1.1;
+    gx.fillStyle="#9a6b48cc"; gx.font=`${cell*.42}px "Songti SC","Noto Serif SC","STSong",serif`; gx.textAlign="center"; gx.textBaseline="middle";
+    const [, ry]=gP(4.5,0); gx.fillText("楚 河", gP(0,2)[0], ry); gx.fillText("汉 界", gP(0,6)[0], ry);
+    // last move, legal targets
+    if(G.last){ for(const i of G.last){ const [x,y]=gP((i/9)|0,i%9); gx.strokeStyle="#ff8fa3"; gx.lineWidth=2; const q=cell*.48, k=cell*.16;
+      for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){ gx.beginPath(); gx.moveTo(x+sx*q,y+sy*(q-k)); gx.lineTo(x+sx*q,y+sy*q); gx.lineTo(x+sx*(q-k),y+sy*q); gx.stroke() } } }
+    const an=G.anim, ap=an ? Math.min(1,(now-an.t0)/an.dur) : 1;
+    for(let i=0;i<90;i++){ const p=G.b[i]; if(!p) continue; if(an && ap<1 && i===an.to) continue; const [x,y]=gP((i/9)|0,i%9); gPiece(x,y,p,i===G.sel, G.check===i) }
+    if(an && ap<1){ const e=1-Math.pow(1-ap,3), [x1,y1]=gP((an.from/9)|0,an.from%9), [x2,y2]=gP((an.to/9)|0,an.to%9);
+      if(an.cap) gPiece(x2,y2,an.cap,false,false,1-ap); gPiece(x1+(x2-x1)*e, y1+(y2-y1)*e - Math.sin(ap*Math.PI)*cell*.25, G.b[an.to], false, false, 1, 1+Math.sin(ap*Math.PI)*.12) }
+    for(const m of G.targets||[]){ const [x,y]=gP((m/9)|0,m%9); gx.fillStyle="#ff6f8fdd"; gx.beginPath();
+      if(G.b[m]){ gx.strokeStyle="#ff6f8f"; gx.lineWidth=3; gx.arc(x,y,cell*.47,0,7); gx.stroke() } else { gx.arc(x,y,cell*.13,0,7); gx.fill() } }
+    if(an && ap<1) requestAnimationFrame(gDraw); else if(an) G.anim=null;
+  } else {
+    const N=15; for(let i=0;i<N;i++){ L(i,0,i,N-1); L(0,i,N-1,i) }
+    gx.fillStyle="#9a6b48"; for(const [r,c] of [[3,3],[3,11],[7,7],[11,3],[11,11]]){ const [x,y]=gP(r,c); gx.beginPath(); gx.arc(x,y,cell*.12,0,7); gx.fill() }
+    const an=G.anim, ap=an ? Math.min(1,(now-an.t0)/an.dur) : 1;
+    for(let i=0;i<N*N;i++){ const v=G.b[i]; if(!v) continue; const [x,y]=gP((i/N)|0,i%N); const sc = an && an.to===i ? .6+.4*(1-Math.pow(1-ap,3)) : 1;
+      const R=cell*.45*sc, gr=gx.createRadialGradient(x-R*.35,y-R*.4,R*.1,x,y,R);
+      if(v===1){ gr.addColorStop(0,"#6b6470"); gr.addColorStop(1,"#141016") } else { gr.addColorStop(0,"#ffffff"); gr.addColorStop(1,"#d9d2d6") }
+      gx.shadowColor="#0004"; gx.shadowBlur=3; gx.shadowOffsetY=1.5; gx.beginPath(); gx.arc(x,y,R,0,7); gx.fillStyle=gr; gx.fill(); gx.shadowColor="transparent" }
+    if(G.lastI!=null){ const [x,y]=gP((G.lastI/N)|0,G.lastI%N); gx.fillStyle="#ff6f8f"; gx.beginPath(); gx.arc(x,y,cell*.12,0,7); gx.fill() }
+    if(G.win){ gx.strokeStyle="#ff6f8f"; gx.lineWidth=3; for(const i of G.win){ const [x,y]=gP((i/N)|0,i%N); gx.beginPath(); gx.arc(x,y,cell*.5,0,7); gx.stroke() } }
+    if(an && ap<1) requestAnimationFrame(gDraw); else if(an) G.anim=null;
+  }
+}
+function gPiece(x,y,p,sel,chk,alpha=1,scale=1){
+  const R=gGeo.cell*.44*scale, red=XQ.isR(p); gx.save(); gx.globalAlpha=alpha;
+  gx.shadowColor="#0005"; gx.shadowBlur=sel?14:4; gx.shadowOffsetY=sel?4:2; if(sel) gx.shadowColor="#ff6f8f";
+  const gr=gx.createRadialGradient(x-R*.3,y-R*.35,R*.1,x,y,R); gr.addColorStop(0,"#fffaf0"); gr.addColorStop(1,"#efd6ae");
+  gx.beginPath(); gx.arc(x,y,R,0,7); gx.fillStyle=gr; gx.fill(); gx.shadowColor="transparent";
+  gx.lineWidth=Math.max(1.5,R*.08); gx.strokeStyle=chk?"#ff3355":red?"#c8323c":"#3a2a2e"; gx.beginPath(); gx.arc(x,y,R*.82,0,7); gx.stroke();
+  if(chk){ gx.lineWidth=3; gx.beginPath(); gx.arc(x,y,R*1.05,0,7); gx.stroke() }
+  gx.fillStyle=red?"#c8323c":"#2a1f22"; gx.font=`bold ${R*1.05}px "Songti SC","Noto Serif SC","STSong","PingFang SC",serif`; gx.textAlign="center"; gx.textBaseline="middle";
+  gx.fillText(PZH[p], x, y+R*.04); gx.restore();
+}
+
+/* ---------- sounds ---------- */
+function gSnd(kind){ const a=audio(); if(!a) return;
+  if(kind==="place"){ tone(hz(79),0,.08,.11,"triangle"); tone(hz(67),.005,.12,.08,"sine") }
+  else if(kind==="cap"){ tone(hz(74),0,.1,.14,"triangle"); tone(hz(62),.05,.2,.11,"triangle") }
+  else if(kind==="check"){ tone(hz(81),0,.18,.09,"square"); tone(hz(81),.16,.22,.08,"square") }
+  else if(kind==="win") sfx("summon"); else if(kind==="lose") sfx("nope"); }
+
+/* ---------- game flow ---------- */
+function startGame(kind){
+  if(blocked) return; $("gsheet").hidden=true;
+  G={kind, b: kind==="xq" ? XQ.fromFen(XQ.START) : Array(225).fill(0), turn:"me", plies:0, hist:[], sel:-1, targets:[], last:null, lastI:null, over:null, undos:0, talkAt:-99, lastScore:0, anim:null, pending:null, check:-1, win:null};
+  $("app").classList.add("gaming"); $("gtitle").textContent=GNAME[kind]; gScore(); $("gend").hidden=true;
+  $("gline").querySelector("b").textContent="…"; $("gline").querySelector("small").hidden=true;
+  quiet=0; clearTimeout(idleT); gTurn(); requestAnimationFrame(gFit);
+  const r=gRec(kind), n=r.you+r.her+r.draw;
+  gTalk(`The user just asked you to play ${GNAME_EN[kind]} and set up the board. ${n?`You've played ${n} games of this together before.`:"It's your first game of this together."} They move first.`, true);
+}
+function gScore(){ if(!G) return; const r=gRec(G.kind); $("gscore").textContent=`你 ${r.you} : ${r.her} 她`; $("gturn").textContent = G.over ? "" : G.turn==="me" ? "轮到你" : "她在想…";
+  $("gundo").disabled = G.over || G.turn!=="me" || G.hist.length<2; $("gres").disabled = !!G.over }
+function gTurn(){ gScore(); gDraw() }
+function gIdx(ev){ const rc=gcv.getBoundingClientRect(), x=ev.clientX-rc.left, y=ev.clientY-rc.top, {cell,pad}=gGeo;
+  const c=Math.round((x-pad)/cell), r=Math.round((y-pad)/cell), [px,py]=gP(r,c);
+  const R = G.kind==="xq"?10:15, C = G.kind==="xq"?9:15; if(r<0||r>=R||c<0||c>=C) return -1;
+  if(Math.hypot(px-x,py-y)>cell*.62) return -1; return r*C+c }
+gcv.addEventListener("pointerdown",ev=>{
+  if(!G||G.over||G.turn!=="me"||G.anim) return; const i=gIdx(ev); if(i<0) return;
+  if(G.kind==="go"){ if(G.b[i]) return; goMove(i,1); return }
+  const p=G.b[i];
+  if(p && XQ.isR(p)){ G.sel=i; G.targets=XQ.legal(G.b,"r").filter(m=>m[0]===i).map(m=>m[1]); gSnd("place"); gDraw(); return }
+  if(G.sel>=0 && G.targets.includes(i)){ xqMove([G.sel,i],"me"); return }
+  G.sel=-1; G.targets=[]; gDraw();
+});
+function xqMove(m, who){
+  G.hist.push({b:G.b.slice(), last:G.last, lastScore:G.lastScore, plies:G.plies});
+  const cap=G.b[m[1]]; G.b[m[1]]=G.b[m[0]]; G.b[m[0]]="";
+  G.anim={from:m[0], to:m[1], cap, t0:performance.now(), dur:who==="me"?160:320}; G.last=m; G.sel=-1; G.targets=[]; G.plies++;
+  const opp = who==="me" ? "b" : "r", inChk=XQ.attacked(G.b, opp);
+  G.check = inChk ? G.b.indexOf(opp==="r"?"K":"k") : -1;
+  gSnd(inChk ? "check" : cap ? "cap" : "place");
+  if(!XQ.legal(G.b, opp).length){ gDraw(); return gOver(who==="me" ? "you" : "her", inChk ? "checkmate" : "no legal moves") }
+  if(G.plies>=240){ gDraw(); return gOver("draw","move limit") }
+  G.turn = who==="me" ? "her" : "me"; gTurn();
+  if(who==="me") herXq({cap, chk:inChk});
+}
+async function herXq(user){
+  const t0=Date.now(), opt=STR[gk()].xq;
+  const r=await think("xq", G.b, "b", opt); if(!G||G.over) return;
+  const prev=G.lastScore; const sc=r?r.score:0;
+  const ev=[];
+  if(user.cap){ const v=PEN[user.cap.toUpperCase()]; if(/chariot|horse|cannon/.test(v)) ev.push(`The user just captured your ${v}.`) }
+  if(user.chk) ev.push("The user just put your general in check.");
+  if(G.plies>6 && sc-prev>320 && sc>250) ev.push("The user just made a careless move — you've suddenly got the upper hand.");
+  if(G.plies>6 && sc-prev<-320) ev.push("The user just made a strong move — you're in trouble now.");
+  G.lastScore=sc;
+  const wait=Math.max(0, (550+Math.random()*700) - (Date.now()-t0));
+  setTimeout(()=>{ if(!G||G.over||!r||!r.move) return;
+    const cap=G.b[r.move[1]]; xqMove(r.move,"her");
+    if(G.over) return;
+    if(cap){ const v=PEN[cap.toUpperCase()]; if(/chariot|horse|cannon/.test(v)) ev.push(`In reply, you captured the user's ${v}.`) }
+    if(G.check>=0) ev.push("In reply, you put the user's general in check.");
+    if(ev.length) gTalk(ev.join(" "), ev.some(e=>/chariot|trouble|careless/.test(e)));
+    else if(Math.random() < .18*((LIFE[curModel]||{chat:.7}).chat||.7)) gTalk("Nothing special — just the flow of the game. Say something small if you feel like it (about the game, the user, or anything).", false);
+  }, wait);
+}
+function goMove(i, v){
+  G.hist.push({b:G.b.slice(), lastI:G.lastI, plies:G.plies});
+  G.b[i]=v; G.lastI=i; G.plies++; G.anim={to:i, t0:performance.now(), dur:180}; gSnd("place");
+  const line=GO.five(G.b,i); if(line){ G.win=line; gDraw(); return gOver(v===1?"you":"her","five in a row") }
+  if(!G.b.includes(0)){ gDraw(); return gOver("draw","board full") }
+  G.turn = v===1 ? "her" : "me"; gTurn();
+  if(v===1) herGo(i);
+}
+async function herGo(ui){
+  const t0=Date.now(), opt=STR[gk()].go, ev=[];
+  const userRun=GO.run(G.b,ui);
+  const r=await think("go", G.b, 2, opt); if(!G||G.over) return;
+  const i=r&&r.move>=0 ? r.move : G.b.indexOf(0);
+  G.b[i]=1; const blocks=GO.run(G.b,i); G.b[i]=0;
+  setTimeout(()=>{ if(!G||G.over) return; goMove(i,2); if(G.over) return;
+    const mine=GO.run(G.b,i);
+    if(blocks>=4) ev.push("You just blocked the user's four-in-a-row at the last second.");
+    else if(userRun>=4) ev.push("The user has four in a row and you didn't block it — you're about to lose.");
+    if(mine>=4) ev.push("You now have four in a row — the user has to block it.");
+    else if(blocks===3 && Math.random()<.5) ev.push("You blocked a line of three the user was building.");
+    if(ev.length) gTalk(ev.join(" "), /four/.test(ev.join(" ")));
+    else if(Math.random() < .15*((LIFE[curModel]||{chat:.7}).chat||.7)) gTalk("Nothing special — just the flow of the game. Say something small if you feel like it.", false);
+  }, Math.max(0,(450+Math.random()*600)-(Date.now()-t0)));
+}
+function gOver(res, why){
+  G.over=res; G.turn="-"; const rec=gRec(G.kind); rec[res]++;
+  const name=GNAME_EN[G.kind], plies=G.plies;
+  S.log.push({who:"touch", t:`You played a game of ${name} with the user. ${res==="you"?"The user won":res==="her"?"You won":"It was a draw"} (${why}), after ${plies} moves. Overall: user ${rec.you}, you ${rec.her}, draws ${rec.draw}.`});
+  if(plies>=10) S.close=Math.min(100,S.close+1); // time spent together counts, whoever wins
+  save(); showWho(); achCheck(); gScore(); gSnd(res==="you"?"lose":res==="her"?"win":"place");
+  av.mood = res==="her" ? "happy" : res==="you" ? (gk()==="b"?"angry":"surprised") : "relaxed"; if(res==="her") av.wave=1.6;
+  $("gendt").textContent = res==="you" ? "你赢了" : res==="her" ? S.char.name+" 赢了" : "和棋";
+  $("gends").textContent = (why==="checkmate"?"将死":why==="five in a row"?"五子连珠":why==="resign"?"认输":why==="no legal moves"?"无棋可走":"")+" · 共 "+plies+" 步";
+  $("gend").hidden=false;
+  gTalk(res==="you" ? `The game is over: the user beat you (${why}). React like yourself — and say whether you want a rematch.`
+      : res==="her" ? `The game is over: you won (${why}).${why==="resign"?" The user resigned.":""} React like yourself.`
+      : `The game ended in a draw (${why}).`, true);
+}
+$("gundo").addEventListener("click",()=>{
+  if(!G||G.over||G.turn!=="me"||G.hist.length<2) return;
+  const k=gk(); let allow=UNDO[k]; if(k==="b" && S.close>=60) allow=1;
+  const L=UNDO_LINES[k];
+  if(G.undos>=allow){ gLocal(pick(L.no)); av.mood = k==="b"?"happy":"relaxed"; return }
+  G.undos++; G.hist.pop(); const h=G.hist.pop();
+  G.b=h.b; G.plies=h.plies; if(G.kind==="xq"){ G.last=h.last; G.lastScore=h.lastScore; G.check=-1 } else G.lastI=h.lastI;
+  G.sel=-1; G.targets=[]; G.anim=null; gLocal(pick(L.yes)); gTurn();
+});
+$("gres").addEventListener("click",()=>{ if(!G||G.over) return; if(G.plies<2){ exitGame(); return } gOver("her","resign") });
+$("gagain").addEventListener("click",()=>{ if(G) startGame(G.kind) });
+$("gback").addEventListener("click",()=>exitGame());
+$("gexit").addEventListener("click",()=>exitGame());
+function exitGame(silent){
+  if(!G) return; const mid=!G.over && G.plies>=6, kind=G.kind;
+  G=null; $("app").classList.remove("gaming"); $("gend").hidden=true; log.scrollTop=log.scrollHeight;
+  if(!silent && mid && !blocked) ask(`The user just stopped your game of ${GNAME_EN[kind]} halfway and went back to chatting.`);
+  poke();
+}
+function openGames(){
+  if(blocked) return;
+  const box=$("glist"); box.textContent="";
+  for(const k of ["xq","go"]){ const r=gRec(k), b=document.createElement("button"); b.className="gcard";
+    b.innerHTML=`<span class="gico">${k==="xq"?"帥":"●"}</span><b>${GNAME[k]}</b><small>${r.you+r.her+r.draw ? `你 ${r.you} 胜 · 她 ${r.her} 胜${r.draw?" · 和 "+r.draw:""}` : "还没下过"}</small>`;
+    b.addEventListener("click",()=>startGame(k)); box.appendChild(b) }
+  $("gwho").textContent = S.char.name+"："+(GDESC[gk()]||""); $("gsheet").hidden=false;
+}
+$("gam").addEventListener("click", openGames);
+$("gshut").addEventListener("click",()=>$("gsheet").hidden=true);
+$("gsheet").addEventListener("click",e=>{ if(e.target.id==="gsheet") $("gsheet").hidden=true });
+}
+</script>
+</body>
+</html>
